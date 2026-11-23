@@ -1,95 +1,87 @@
 import type { FC, ReactNode } from 'react'
-import type { GetStaticProps } from 'next'
-import type { TeamMember } from '@/types'
 
-import { getTeam } from '@/lib/content'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/router'
 import { Seo } from '@/components/generals/seo'
 import { Layout } from '@/components/generals/layout'
-import { Media } from '@/components/generals/media'
-import Gravity from '@/components/universe/gravity'
-import { CrewLine } from '@/components/landing/studio/crew-line'
-import { STUDIO_LINES, STUDIO_NOTE, STUDIO_PHOTO } from '@/constants/site'
+import { useMenu } from '@/components/generals/menu-context'
 
-interface StudioProps {
-team: Array<TeamMember>
-}
+const REDIRECT_URL = 'https://ozymandias.games'
 
-const Studio: FC<StudioProps> = ({ team = [] }): ReactNode => {
-return (
-<Layout>
-<Seo
-title="Studio"
-description="Six people in one room, making a few things for a long time. Open Tuesday to Friday."
-/>
+const Studio: FC = (): ReactNode => {
+  const router = useRouter()
+  const { open: menuOpen } = useMenu()
+  const [visible, setVisible] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
 
-<section id='studio' className='relative min-h-[100svh] px-6 pb-28 pt-[20vh] md:px-[7vw] md:pb-0 md:pt-0'>
-<div className='md:absolute md:left-[7vw] md:top-[29vh] md:w-[52vw]'>
-<Gravity
-as='h1'
-kind='text'
-fall={false}
-delay={300}
-className='display-serif text-[clamp(2.75rem,5vw,6.25rem)] text-foreground'
->
-{STUDIO_LINES.map((line, index) => (
-<span key={line} className='md:block'>
-{line}
-{index < STUDIO_LINES.length - 1 && ' '}
-</span>
-))}
-</Gravity>
+  useEffect(() => {
+    const onRouteStart = (): void => {
+      setLeaving(true)
+      setVisible(false)
+      videoRef.current?.pause()
+    }
 
-{team.length > 0 && (
-<Gravity kind='text' fall={false} delay={900} className='mt-[7vh]'>
-<CrewLine team={team} />
-</Gravity>
-)}
-</div>
+    router.events.on('routeChangeStart', onRouteStart)
+    return () => router.events.off('routeChangeStart', onRouteStart)
+  }, [router.events])
 
-<Gravity
-kind='image'
-fall={false}
-delay={500}
-className='relative mt-[9vh] aspect-[2/3] w-full overflow-hidden bg-umber/15 md:absolute md:right-[7vw] md:top-[15vh] md:mt-0 md:w-[min(27vw,46vh)]'
->
-<Media
-src={STUDIO_PHOTO.src}
-alt={STUDIO_PHOTO.alt}
-sizes='(min-width: 768px) 27vw, 100vw'
-preload
-grade='right'
-/>
-</Gravity>
+  useEffect(() => {
+    if (menuOpen || leaving) {
+      setVisible(false)
+      videoRef.current?.pause()
+      return
+    }
 
-<Gravity
-as='p'
-kind='text'
-fall={false}
-delay={1300}
-className='mono-note mt-12 text-muted-foreground md:absolute md:bottom-12 md:left-[7vw] md:mt-0'
->
-{STUDIO_NOTE}
-</Gravity>
-</section>
-</Layout>
-)
-}
+    const timer = window.setTimeout(() => {
+      setVisible(true)
+      videoRef.current?.play().catch(() => undefined)
+    }, 500)
 
-export const getStaticProps: GetStaticProps<StudioProps> = async () => {
-try {
-return {
-props: { team: await getTeam() },
-revalidate: 60
-}
-}
-catch (error) {
-console.error('Studio content could not be loaded:', error)
+    return () => window.clearTimeout(timer)
+  }, [menuOpen, leaving])
 
-return {
-props: { team: [] },
-revalidate: 30
-}
-}
+  return (
+    <Layout>
+      <Seo
+        title='Studio'
+        description='Ozymandias Studio — Visit ozymandias.games'
+      />
+
+      <section
+        id='studio'
+        className='relative flex h-[100svh] min-h-[520px] flex-col items-center justify-center px-6'
+      >
+        <a
+          href={REDIRECT_URL}
+          aria-label='Open ozymandias.games'
+          className={`flex items-center justify-center transition-opacity ${
+            visible
+              ? 'opacity-100 duration-700'
+              : 'pointer-events-none opacity-0 duration-150'
+          }`}
+        >
+          <video
+            ref={videoRef}
+            src='/videos/ozymandias-logo.mp4'
+            muted
+            playsInline
+            loop
+            className='w-[min(62vw,420px)] max-w-full cursor-pointer mix-blend-screen'
+          />
+        </a>
+
+        <a
+          href={REDIRECT_URL}
+          className={`mono-note link-line absolute bottom-10 text-xs tracking-widest text-muted-foreground transition-all hover:text-flare ${
+            visible ? 'opacity-100 duration-700' : 'pointer-events-none opacity-0 duration-150'
+          }`}
+        >
+          ozymandias.games →
+        </a>
+      </section>
+    </Layout>
+  )
 }
 
 export default Studio

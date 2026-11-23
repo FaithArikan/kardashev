@@ -43,7 +43,7 @@ return (
 <Layout>
 <Seo
 title={project.title}
-description={project.summary ?? `${project.title}, ${project.year}. ${project.role ?? 'Work'} by VOIDEN.`}
+description={project.summary ?? `${project.title}, ${project.year}. ${project.role ?? 'Work'} by Ozymandias.`}
 ogImage={project.cover ?? undefined}
 />
 

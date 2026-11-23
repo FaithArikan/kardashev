@@ -1,94 +1,166 @@
 import type { FC, ReactNode } from 'react'
-import type { GetStaticProps } from 'next'
-import type { ProjectSummary } from '@/types'
 
-import { getProjects } from '@/lib/content'
+import { useEffect, useMemo, useState } from 'react'
 import { Seo } from '@/components/generals/seo'
 import { Layout } from '@/components/generals/layout'
-import { UmbraLink } from '@/components/generals/umbra-link'
 import Gravity from '@/components/universe/gravity'
-import { Beats } from '@/components/landing/home/beats'
-import { ProjectScreen } from '@/components/landing/home/project-screen'
-import { HOME_BEATS, HOME_LINE } from '@/constants/site'
+import { ProjectionChart } from '@/components/kardashev/projection-chart'
+import { MarxistReading } from '@/components/kardashev/marxist-reading'
+import {
+  EPOCH_MS,
+  GROWTH_PRESETS,
+  estimateYearForKardashev,
+  getLiveKardashev,
+  type GrowthPresetId,
+  type ScenarioId
+} from '@/lib/kardashev'
 
-interface HomeProps {
-featured: Array<ProjectSummary>
-}
+const Home: FC = (): ReactNode => {
+  const [growthId, setGrowthId] = useState<GrowthPresetId>('historical')
+  const [activeScenario, setActiveScenario] = useState<ScenarioId>('socialism')
+  const [nowMs, setNowMs] = useState<number>(EPOCH_MS)
+  const [revealed, setRevealed] = useState<boolean>(false)
 
-const Home: FC<HomeProps> = ({ featured = [] }): ReactNode => {
-return (
-<Layout>
-<Seo />
+  const preset = useMemo(
+    () => GROWTH_PRESETS.find(p => p.id === growthId) ?? GROWTH_PRESETS[1],
+    [growthId]
+  )
 
-{/* Only the black hole, and two lines at the bottom of the frame */}
-<section id='opening' data-camera='opening' className='relative h-[100svh] min-h-[520px]'>
-<h1 className='sr-only'>
-VOIDEN, a small motion and design studio
-</h1>
+  useEffect(() => {
+    // If intro overlay is no longer present (e.g. client-side route return), reveal immediately
+    if (!document.getElementById('umbra-intro')) {
+      setRevealed(true)
+    }
 
-<Gravity
-as='p'
-kind='text'
-fall={false}
-delay={1100}
-className='display-serif absolute bottom-16 left-6 max-w-[16ch] text-[clamp(1.5rem,2.4vw,2.5rem)] leading-[1.05] text-foreground md:bottom-14 md:left-[7vw]'
->
-{HOME_LINE}
-</Gravity>
+    const onIntroDone = (): void => setRevealed(true)
+    window.addEventListener('kardashev:intro-done', onIntroDone)
 
-<Gravity
-kind='text'
-fall={false}
-delay={1500}
-className='label-caps absolute bottom-16 right-6 flex items-center gap-4 text-muted-foreground md:bottom-14 md:right-[7vw]'
->
-Scroll
+    setNowMs(Date.now())
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 150)
 
-<span aria-hidden='true' className='relative block h-10 w-px overflow-hidden bg-foreground/10'>
-<span className='umbra-scroll-line absolute inset-0 block bg-flare/70' />
-</span>
-</Gravity>
-</section>
+    return () => {
+      window.removeEventListener('kardashev:intro-done', onIntroDone)
+      window.clearInterval(interval)
+    }
+  }, [])
 
-<Beats beats={HOME_BEATS} />
+  const live = useMemo(
+    () => getLiveKardashev(nowMs, preset.rate),
+    [nowMs, preset.rate]
+  )
 
-{featured.map((project, index) => (
-<ProjectScreen key={project.id} project={project} index={index} />
-))}
+  const yearTip1 = useMemo(
+    () => estimateYearForKardashev(1.0, preset.rate),
+    [preset.rate]
+  )
 
-{/* The hole small and far away at the bottom, and one word */}
-<section id='work' data-camera='end' className='relative flex h-[100svh] min-h-[520px] items-start justify-center pt-[24vh]'>
-<Gravity kind='text' fall={false}>
-<UmbraLink
-href='/work'
-className='display-serif amber-line block text-[clamp(7rem,27vw,30rem)] text-foreground transition-colors duration-700 hover:text-flare focus-visible:text-flare'
->
-Work
-</UmbraLink>
-</Gravity>
-</section>
-</Layout>
-)
-}
+  const fullK = live.k.toFixed(12)
+  const mainPart = fullK.slice(0, 8)
+  const tailPart = fullK.slice(8)
 
-export const getStaticProps: GetStaticProps<HomeProps> = async () => {
-try {
-const projects = await getProjects()
-const featured = projects.filter(project => project.featured).slice(0, 3)
+  return (
+    <Layout>
+      <Seo
+        title='Socialism or Barbarism · Kardashev Scale'
+        description='Humanity’s live position on the Kardashev scale, Type I–III timeline projections, and Rosa Luxemburg’s warning: Socialism or Barbarism.'
+      />
 
-return {
-props: { featured: featured.length > 0 ? featured : projects.slice(0, 3) },
-revalidate: 60
-}
-}
-catch (error) {
-console.error('Home content could not be loaded:', error)
+      {/* Hero: Black hole small and luminous at the bottom,
+          with the giant live Kardashev number morphing in after loading */}
+      <section
+        id='hero'
+        data-camera='hero'
+        className='relative flex h-[100svh] min-h-[560px] flex-col items-center justify-start px-4 pt-[11vh] text-center sm:px-6 md:pt-[10vh]'
+      >
+        <div
+          className={`flex flex-col items-center transition-all duration-700 ease-out ${
+            revealed ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 scale-95 opacity-0'
+          }`}
+        >
+          <p className='label-caps mb-3 text-[0.62rem] text-muted-foreground sm:text-[0.6875rem]'>
+            Kardashev Scale · Live Position · Type 0
+          </p>
 
-return {
-props: { featured: [] },
-revalidate: 30
-}
-}
+          <h1 className='display-serif pointer-events-none select-none flex flex-nowrap items-baseline justify-center whitespace-nowrap tabular-nums leading-[0.94] text-foreground'>
+            <span className='text-[clamp(3rem,13.8vw,15.5rem)] tracking-tight'>
+              {mainPart}
+            </span>
+            <span className='ml-1.5 font-mono text-[clamp(0.95rem,2.4vw,2.6rem)] font-normal tracking-normal text-flare/90 sm:ml-2 md:ml-4'>
+              {tailPart}
+            </span>
+          </h1>
+
+          <div className='mt-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[0.7rem] text-muted-foreground sm:gap-x-6 sm:text-xs md:mt-14'>
+            <span className='font-mono tabular-nums text-foreground/90'>
+              ~{live.terawatts.toFixed(4)} TW
+            </span>
+            <span aria-hidden='true' className='text-foreground/25'>
+              ·
+            </span>
+            <span className='font-mono tabular-nums'>
+              Type I Target: <span className='text-flare'>~{yearTip1}</span>
+            </span>
+          </div>
+        </div>
+
+        <Gravity
+          kind='text'
+          fall={false}
+          delay={550}
+          className='absolute bottom-8 right-5 flex items-center gap-3 sm:bottom-12 sm:right-6 md:bottom-14 md:right-[7vw] md:gap-4'
+        >
+          <a
+            href='#grafik'
+            className='label-caps flex items-center gap-3 text-muted-foreground transition-colors hover:text-flare md:gap-4'
+          >
+            <span>Scroll</span>
+            <span aria-hidden='true' className='relative block h-8 w-px overflow-hidden bg-foreground/10 md:h-10'>
+              <span className='umbra-scroll-line absolute inset-0 block bg-flare/70' />
+            </span>
+          </a>
+        </Gravity>
+      </section>
+
+      {/* Section 2: Projection Chart */}
+      <section
+        id='grafik'
+        data-camera='chart'
+        className='relative mx-auto max-w-6xl px-4 py-[10vh] sm:px-6 md:px-[5vw] md:py-[14vh]'
+      >
+        <ProjectionChart
+          activeScenario={activeScenario}
+          growthId={growthId}
+          onGrowthChange={setGrowthId}
+        />
+      </section>
+
+      {/* Section 3: Marxist Reading (Socialism or Barbarism) */}
+      <section
+        id='marksist-okuma'
+        data-camera='marxist'
+        className='relative mx-auto max-w-6xl px-4 pb-12 pt-[4vh] sm:px-6 md:px-[5vw] md:pb-16 md:pt-[6vh]'
+      >
+        <MarxistReading
+          activeScenario={activeScenario}
+          onScenarioChange={setActiveScenario}
+        />
+      </section>
+
+      <footer className='relative mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 border-t border-border/60 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 md:px-[5vw]'>
+        <p className='mono-note'>
+          Kardashev Scale — “Socialism or Barbarism”
+        </p>
+        <a
+          href='#hero'
+          className='label-caps link-line text-flare'
+        >
+          Back to Top ↑
+        </a>
+      </footer>
+    </Layout>
+  )
 }
 
 export default Home

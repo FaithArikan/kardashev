@@ -2,53 +2,58 @@ import type { SiteConfig } from '@/types'
 import { getOrigin } from '@/lib/window'
 
 export const siteConfig: SiteConfig = {
-name: "VOIDEN",
-description: "VOIDEN is a small motion and design studio. Identities, title sequences, posters and websites, made by six people in one room.",
+name: "OZYMANDIAS",
+description: "Ozymandias Studio — Solo indie game developer crafting atmospheric and experimental games in the digital desert.",
 url: getOrigin(),
-ogImage: 'https://voiden-template.cdn.modulify.website/images/work/vanta-right.jpg',
-email: 'hello@voiden.studio',
-city: "",
-coordinates: "42.6629° N, 21.1655° E",
-timeZone: 'Europe/Belgrade',
+ogImage: '/images/ozymandias-little.png',
+email: 'contact@ozymandias.games',
+city: "Bursa",
+coordinates: "40.1885° N, 29.0610° E",
+timeZone: 'Europe/Istanbul',
 socials: [
-{ label: "Instagram", href: 'https://www.instagram.com/voiden.studio' },
-{ label: "Vimeo", href: 'https://vimeo.com/voidenstudio' }
+{ label: "Steam", href: 'https://store.steampowered.com/curator/45920429' },
+{ label: "itch.io", href: 'https://ozymandiasgames.itch.io/' },
+{ label: "Instagram", href: 'https://www.instagram.com/ozymandiasgames/' },
+{ label: "YouTube", href: 'https://www.youtube.com/@OzymandiasGames' },
+{ label: "TikTok", href: 'https://www.tiktok.com/@ozymandiasgame' },
+{ label: "Bluesky", href: 'https://bsky.app/profile/ozymandiasgames.bsky.social' },
+{ label: "Reddit", href: 'https://www.reddit.com/user/OzymandiasGame/' },
+{ label: "GitHub", href: 'https://github.com/FaithArikan' }
 ]
 }
 
 export const NAVIGATION = [
-{ label: "Work", href: '/work' },
 { label: "Studio", href: '/studio' },
 { label: "Contact", href: '/contact' }
 ]
 
-export const HOME_LINE = "A small studio."
+export const HOME_LINE = "A solo studio."
 
 // Shown one at a time while the camera drifts closer
 export const HOME_BEATS = [
-"Nothing leaves the studio",
-"unless it would survive",
-"being looked at for a long time."
+"Digital monuments to ambition,",
+"impermanence, and the quiet",
+"decay of time."
 ]
 
 // One sentence, set in three lines on large screens
 export const STUDIO_LINES = [
-"Six people. One room.",
-"A few things,",
-"for a long time."
+"One developer. Endless sand.",
+"Atmospheric worlds,",
+"built in the dark."
 ]
 
 export const STUDIO_PHOTO = {
-src: "https://voiden-template.cdn.modulify.website/images/studio/room.jpg",
-alt: "The studio: late sun from the tall window, a dried plant and its shadow on the wall."
+src: "/images/ozymandias-little.png",
+alt: "Ozymandias Studio: digital monuments in the dark."
 }
 
-export const STUDIO_NOTE = "Open Tuesday to Friday. Please knock."
+export const STUDIO_NOTE = "Bursa, Turkey · Empires Decay"
 
-export const CONTACT_PROMPT = "Write to us..."
+export const CONTACT_PROMPT = "Write to Ozymandias..."
 
 export const CONTACT_EMAIL_PROMPT = "Your email..."
 
 export const CONTACT_RECEIVED = "Received."
 
-export const COLOPHON = "© 2026 VOIDEN. Made in the dark."
+export const COLOPHON = "© 2026 Ozymandias Studio · Empires Decay"

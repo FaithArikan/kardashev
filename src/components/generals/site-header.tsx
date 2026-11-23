@@ -23,22 +23,36 @@ Skip to content
 
 <UmbraLink
 href='/'
-aria-label='VOIDEN, back to the start'
+aria-label='Kardashev Scale, back to top'
 className='label-caps pointer-events-auto text-[0.75rem] tracking-[0.42em] text-flare transition-opacity duration-500 hover:opacity-70'
 >
-VOIDEN
+KARDASHEV
 </UmbraLink>
 
+<nav aria-label='In-page navigation' className='pointer-events-auto flex items-center gap-6'>
+<a
+href='#grafik'
+className='label-caps link-line hidden text-foreground/75 transition-colors hover:text-flare sm:inline-block'
+>
+Chart
+</a>
+<a
+href='#marksist-okuma'
+className='label-caps link-line hidden text-foreground/75 transition-colors hover:text-flare sm:inline-block'
+>
+Socialism or Barbarism
+</a>
 <button
 type='button'
 onClick={() => setOpen(true)}
 aria-haspopup='dialog'
 aria-expanded={open}
 tabIndex={open ? -1 : 0}
-className='label-caps link-line pointer-events-auto text-flare'
+className='label-caps link-line text-flare'
 >
 Menu
 </button>
+</nav>
 </header>
 )
 }

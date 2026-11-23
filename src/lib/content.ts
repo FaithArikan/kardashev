@@ -1,87 +1,99 @@
 import type { Project, ProjectSummary, TeamMember } from '@/types'
 
-import { query } from '@/lib/db'
-
-type Row = Record<string, unknown>
-
-const SUMMARY_COLUMNS = 'id, slug, title, category, year, client, role, duration, summary, cover, cover_alt, featured, sort_order'
-
-const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null)
-
-const number = (value: unknown, fallback = 0): number => {
-const parsed = typeof value === 'number' ? value : Number(value)
-
-return Number.isFinite(parsed) ? parsed : fallback
-}
-
-const toProjectSummary = (row: Row): ProjectSummary => ({
-id: String(row.id),
-slug: String(row.slug),
-title: String(row.title),
-category: text(row.category) ?? '',
-year: number(row.year),
-client: text(row.client),
-role: text(row.role),
-duration: text(row.duration),
-summary: text(row.summary),
-cover: text(row.cover),
-coverAlt: text(row.cover_alt),
-featured: number(row.featured) === 1,
-sortOrder: number(row.sort_order)
-})
-
-const toProject = (row: Row): Project => {
-const sequence = [
-{ src: text(row.image_wide), alt: text(row.image_wide_alt) },
-{ src: text(row.image_left), alt: text(row.image_left_alt) },
-{ src: text(row.image_right), alt: text(row.image_right_alt) },
-{ src: text(row.image_final), alt: text(row.image_final_alt) }
+const PROJECTS: Array<Project> = [
+{
+id: '1',
+slug: 'shifting-sands',
+title: 'Shifting Sands',
+category: 'Psychological Horror',
+year: 2026,
+client: 'Ozymandias Studio',
+role: 'Solo Development',
+duration: 'In Development',
+summary: 'Something stirs beneath the Shifting Sands. An unannounced first-person psychological horror experience currently forging in silence.',
+cover: '/images/horror-capsule.png',
+coverAlt: 'Untitled Atmospheric Horror Game key art',
+featured: true,
+sortOrder: 1,
+caption: 'Something stirs beneath the Shifting Sands. Currently forging in silence.',
+objectImage: null,
+objectImageAlt: null,
+glassRing: true,
+sequence: [
+{ src: '/images/horror-capsule.png', alt: 'Untitled Atmospheric Horror Game key art' }
 ]
-.filter((image): image is { src: string, alt: string | null } => image.src !== null)
-
-return {
-...toProjectSummary(row),
-caption: text(row.caption_wide),
-objectImage: text(row.object_image),
-objectImageAlt: text(row.object_image_alt),
-glassRing: number(row.glass_ring) === 1,
-sequence
+},
+{
+id: '2',
+slug: 'cubuklu',
+title: 'ÇUBUKLU',
+category: 'Historical Football Sim',
+year: 2025,
+client: 'cubuklu.ozymandias.games',
+role: 'Design & Engineering',
+duration: 'Play in Browser',
+summary: 'A historical Fenerbahçe squad draft and Süper Lig season simulator spanning 1907 to 2027. Draft legends across a century of football, pair them with iconic managers, and chase the title across a 34-match league marathon.',
+cover: '/images/cubuklu-gungor.jpg',
+coverAlt: 'Çubuklu historical Fenerbahçe squad draft and Süper Lig simulator',
+featured: true,
+sortOrder: 2,
+caption: 'A century of football from 1907 to 2027, distilled into a 34-match league marathon.',
+objectImage: null,
+objectImageAlt: null,
+glassRing: false,
+sequence: [
+{ src: '/images/cubuklu-gungor.jpg', alt: 'Çubuklu historical Fenerbahçe squad draft and Süper Lig simulator' }
+]
+},
+{
+id: '3',
+slug: 'bursa-from-above',
+title: 'BURSA FROM ABOVE',
+category: 'Interactive Aerial Map',
+year: 2025,
+client: 'bursa.ozymandias.games',
+role: 'AI Cartography & WebGL',
+duration: 'Play in Browser',
+summary: "The whole city of Bursa, redrawn by AI as one seamless bird's-eye map: 340 km² and some 100,000 buildings you can zoom into street by street. Take the plane and fly over it, or play MahalLe, the daily guess-the-neighbourhood game.",
+cover: '/images/bursa-map.jpg',
+coverAlt: 'Bursa From Above seamless aerial map',
+featured: true,
+sortOrder: 3,
+caption: "340 km² and some 100,000 buildings redrawn as one seamless bird's-eye map.",
+objectImage: null,
+objectImageAlt: null,
+glassRing: false,
+sequence: [
+{ src: '/images/bursa-map.jpg', alt: 'Bursa From Above seamless aerial map' }
+]
 }
+]
+
+const TEAM: Array<TeamMember> = [
+{
+id: '1',
+name: 'Fatih Arıkan',
+role: 'Founder & Solo Developer'
 }
+]
 
-const toTeamMember = (row: Row): TeamMember => ({
-id: String(row.id),
-name: String(row.name),
-role: String(row.role)
-})
+const toSummary = ({ caption: _c, objectImage: _o, objectImageAlt: _oa, glassRing: _g, sequence: _s, ...summary }: Project): ProjectSummary => summary
 
-export const getProjects = async (): Promise<Array<ProjectSummary>> => {
-const rows = await query(`SELECT ${SUMMARY_COLUMNS} FROM projects ORDER BY sort_order ASC, year DESC, title ASC`)
+export const getProjects = async (): Promise<Array<ProjectSummary>> =>
+PROJECTS.map(toSummary)
 
-return rows.map(toProjectSummary)
-}
-
-export const getProjectSlugs = async (): Promise<Array<string>> => {
-const rows = await query<{ slug: string }>('SELECT slug FROM projects')
-
-return rows.map(row => row.slug)
-}
+export const getProjectSlugs = async (): Promise<Array<string>> =>
+PROJECTS.map(project => project.slug)
 
 export const getProjectWithNext = async (slug: string): Promise<{ project: Project, next: ProjectSummary | null } | null> => {
-const rows = await query('SELECT * FROM projects WHERE slug = ? LIMIT 1', [slug])
+const index = PROJECTS.findIndex(item => item.slug === slug)
 
-if (rows.length === 0) return null
+if (index === -1) return null
 
-const project = toProject(rows[0])
-const all = await getProjects()
-const index = all.findIndex(item => item.slug === slug)
-const next = all.length > 1 ? all[(index + 1) % all.length] : null
+const project = PROJECTS[index]
+const next = PROJECTS.length > 1 ? toSummary(PROJECTS[(index + 1) % PROJECTS.length]) : null
 
 return { project, next }
 }
 
-export const getTeam = async (): Promise<Array<TeamMember>> => {
-const rows = await query('SELECT id, name, role FROM team_members ORDER BY sort_order ASC, name ASC')
-
-return rows.map(toTeamMember)
-}
+export const getTeam = async (): Promise<Array<TeamMember>> => TEAM

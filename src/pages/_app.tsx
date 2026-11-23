@@ -15,21 +15,20 @@ import { PageTransition } from '@/components/universe/page-transition'
 import { MenuContext } from '@/components/generals/menu-context'
 import { SiteHeader } from '@/components/generals/site-header'
 import { MenuOverlay } from '@/components/generals/menu-overlay'
-import { DistanceReadout } from '@/components/generals/distance-readout'
 
 const sans = Manrope({
-subsets: ['latin']
+subsets: ['latin', 'latin-ext']
 })
 
 // Light, cinematic garalde for every headline, used at weight 300
 const heading = Cormorant_Garamond({
-subsets: ['latin'],
+subsets: ['latin', 'latin-ext'],
 weight: ['300', '400'],
 style: ['normal', 'italic']
 })
 
 const mono = IBM_Plex_Mono({
-subsets: ['latin'],
+subsets: ['latin', 'latin-ext'],
 weight: ['400', '500']
 })
 
@@ -57,7 +56,6 @@ return (
 <Intro />
 <PageTransition Component={Component} pageProps={pageProps} />
 <SiteHeader />
-<DistanceReadout />
 <MenuOverlay />
 <Cursor />
 <Grain />

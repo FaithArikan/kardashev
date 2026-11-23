@@ -16,11 +16,11 @@ return (
 <Layout>
 <Seo
 title="Contact"
-description="Write to VOIDEN, a small motion and design studio. One of the six people in the room will answer."
+description="Write to Ozymandias, a solo indie game studio."
 />
 
 <h1 className='sr-only'>
-Contact VOIDEN
+Contact Ozymandias
 </h1>
 
 <section id='contact' className='relative flex min-h-[100svh] flex-col items-center justify-center pb-36 pt-28 md:pb-24 md:pt-24'>

@@ -18,7 +18,7 @@ return (
 <Layout>
 <Seo
 title="Work"
-description="Eight things VOIDEN made between 2023 and 2026: identities, title sequences, posters, an installation and websites."
+description="Works by Ozymandias Studio: atmospheric games, interactive maps, and experiments in the digital desert."
 />
 
 <section id='work' className='px-6 pb-[24vh] pt-[18vh] md:px-[7vw] md:pt-[20vh]'>

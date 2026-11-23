@@ -112,7 +112,7 @@ visible ? 'opacity-100' : 'opacity-0'
 <div className='flex items-start justify-between px-6 pt-6 md:px-10 md:pt-8'>
 <UmbraLink
 href='/'
-aria-label='VOIDEN, home'
+aria-label='Kardashev Scale, home'
 onClick={event => {
 if (current === '/') event.preventDefault()
 
@@ -120,7 +120,7 @@ setOpen(false)
 }}
 className='label-caps text-[0.75rem] tracking-[0.42em] text-flare transition-opacity duration-500 hover:opacity-70'
 >
-VOIDEN
+KARDASHEV
 </UmbraLink>
 
 <button

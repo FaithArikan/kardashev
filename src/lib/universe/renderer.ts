@@ -1,236 +1,257 @@
 import type { UniverseFrame } from '@/lib/universe/store'
 
+import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js'
 import { computeCamera, createBasis } from '@/lib/universe/camera'
 import { VERTEX_SHADER, buildFragmentShader } from '@/lib/universe/shader'
 
 export interface BlackHoleRenderer {
-render: (frame: UniverseFrame) => void
-dispose: () => void
+    render: (frame: UniverseFrame) => void
+    dispose: () => void
 }
 
-const UNIFORMS = [
-'u_resolution',
-'u_time',
-'u_camPos',
-'u_camRight',
-'u_camUp',
-'u_camForward',
-'u_tanHalfFov',
-'u_shift',
-'u_disk',
-'u_ring',
-'u_stars',
-'u_jet',
-'u_exposure',
-'u_reveal',
-'u_pointer',
-'u_pointerPull',
-'u_stepScale',
-'u_streak'
-] as const
+const createPlaceholderTexture = (): THREE.DataTexture => {
+    const texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
 
-type UniformName = typeof UNIFORMS[number]
+    texture.needsUpdate = true
 
-const compileShader = (gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null => {
-const shader = gl.createShader(type)
-
-if (!shader) return null
-
-gl.shaderSource(shader, source)
-gl.compileShader(shader)
-
-if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-console.error('Black hole shader failed to compile:', gl.getShaderInfoLog(shader))
-gl.deleteShader(shader)
-
-return null
-}
-
-return shader
-}
-
-const createProgram = (gl: WebGLRenderingContext, fragmentSource: string): WebGLProgram | null => {
-const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER)
-const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
-
-if (!vertex || !fragment) return null
-
-const program = gl.createProgram()
-
-if (!program) return null
-
-gl.attachShader(program, vertex)
-gl.attachShader(program, fragment)
-gl.linkProgram(program)
-gl.deleteShader(vertex)
-gl.deleteShader(fragment)
-
-if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-console.error('Black hole program failed to link:', gl.getProgramInfoLog(program))
-gl.deleteProgram(program)
-
-return null
-}
-
-return program
+    return texture
 }
 
 export const createRenderer = (canvas: HTMLCanvasElement, onFailure: () => void): BlackHoleRenderer | null => {
-let gl: WebGLRenderingContext | null = null
+    let webgl: THREE.WebGLRenderer
 
-try {
-gl = canvas.getContext('webgl', {
-alpha: false,
-antialias: false,
-depth: false,
-stencil: false,
-premultipliedAlpha: false,
-preserveDrawingBuffer: false,
-powerPreference: 'high-performance'
-}) as WebGLRenderingContext | null
-}
-catch {
-gl = null
-}
+    try {
+        webgl = new THREE.WebGLRenderer({
+            canvas,
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            premultipliedAlpha: false,
+            preserveDrawingBuffer: false,
+            powerPreference: 'high-performance'
+        })
+    }
+    catch {
+        return null
+    }
 
-if (!gl) return null
+    webgl.setClearColor(0x000000, 1)
+    webgl.autoClear = false
+    webgl.setPixelRatio(1)
 
-const context = gl
-const derivatives = context.getExtension('OES_standard_derivatives') !== null
-const program = createProgram(context, buildFragmentShader(derivatives))
+    const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches
+    const maxAnisotropy = Math.min(16, webgl.capabilities.getMaxAnisotropy())
+    const minQuality = compact ? 0.5 : 0.72
+    const maxQuality = compact ? 0.88 : 1
+    const maxPixels = compact ? 950000 : 3800000
 
-if (!program) return null
+    let quality = compact ? 0.75 : 1
+    let cssWidth = canvas.clientWidth || window.innerWidth
+    let cssHeight = canvas.clientHeight || window.innerHeight
+    let currentWidth = 0
+    let currentHeight = 0
 
-const buffer = context.createBuffer()
+    const placeholder = createPlaceholderTexture()
+    const loadedTextures: Array<THREE.Texture> = []
+    let disposed = false
 
-context.bindBuffer(context.ARRAY_BUFFER, buffer)
-context.bufferData(context.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), context.STATIC_DRAW)
-context.useProgram(program)
+    const uniforms = {
+        time: { value: 0 },
+        resolution: { value: new THREE.Vector2(1, 1) },
+        cam_pos: { value: new THREE.Vector3() },
+        cam_right: { value: new THREE.Vector3(1, 0, 0) },
+        cam_up: { value: new THREE.Vector3(0, 1, 0) },
+        cam_dir: { value: new THREE.Vector3(0, 0, -1) },
+        tan_half_fov: { value: 0.36 },
+        cam_shift: { value: new THREE.Vector2() },
+        cam_vel: { value: new THREE.Vector3() },
+        accretion_disk: { value: true },
+        use_disk_texture: { value: true },
+        lorentz_transform: { value: true },
+        doppler_shift: { value: true },
+        beaming: { value: true },
+        u_disk: { value: 1 },
+        u_stars: { value: 1 },
+        u_exposure: { value: 1 },
+        u_reveal: { value: 0 },
+        u_pointer: { value: new THREE.Vector2() },
+        u_pointerPull: { value: 0 },
+        bg_texture: { value: placeholder as THREE.Texture },
+        disk_texture: { value: placeholder as THREE.Texture }
+    }
 
-const position = context.getAttribLocation(program, 'a_position')
+    const loader = new THREE.TextureLoader()
 
-context.enableVertexAttribArray(position)
-context.vertexAttribPointer(position, 2, context.FLOAT, false, 0, 0)
+    const loadTexture = (url: string, target: { value: THREE.Texture }, mipmaps: boolean): void => {
+        loader.load(url, texture => {
+            if (disposed) {
+                texture.dispose()
 
-const uniforms = {} as Record<UniformName, WebGLUniformLocation | null>
+                return
+            }
 
-UNIFORMS.forEach(name => {
-uniforms[name] = context.getUniformLocation(program, name)
-})
+            texture.magFilter = THREE.LinearFilter
+            texture.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
+            texture.generateMipmaps = mipmaps
+            texture.anisotropy = mipmaps ? maxAnisotropy : 1
+            texture.wrapS = THREE.RepeatWrapping
+            texture.wrapT = THREE.ClampToEdgeWrapping
+            texture.colorSpace = THREE.NoColorSpace
+            texture.needsUpdate = true
 
-const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches
-const minQuality = 0.3
-const maxQuality = compact ? 0.72 : 1
-const maxPixels = compact ? 600000 : 1700000
+            loadedTextures.push(texture)
+            target.value = texture
+        })
+    }
 
-let quality = compact ? 0.55 : 0.8
-let cssWidth = canvas.clientWidth || window.innerWidth
-let cssHeight = canvas.clientHeight || window.innerHeight
-const basis = createBasis()
+    loadTexture('/textures/blackhole/milkyway.jpg', uniforms.bg_texture, true)
+    loadTexture('/textures/blackhole/accretion_disk.png', uniforms.disk_texture, false)
 
-let lost = false
-let lastNow = 0
-let sampleTime = 0
-let sampleCount = 0
+    const scene = new THREE.Scene()
+    const camera = new THREE.Camera()
 
-const observer = typeof ResizeObserver !== 'undefined'
-? new ResizeObserver(entries => {
-const rect = entries[0].contentRect
+    camera.position.z = 1
 
-cssWidth = rect.width
-cssHeight = rect.height
-})
-: null
+    const geometry = new THREE.PlaneGeometry(2, 2)
+    const material = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: VERTEX_SHADER,
+        fragmentShader: buildFragmentShader(compact ? 1.35 : 1, compact ? 180 : 280),
+        depthWrite: false,
+        depthTest: false
+    })
+    const mesh = new THREE.Mesh(geometry, material)
 
-observer?.observe(canvas)
+    scene.add(mesh)
 
-const onLost = (event: Event): void => {
-event.preventDefault()
-lost = true
-onFailure()
-}
+    const composer = new EffectComposer(webgl)
+    const renderPass = new RenderPass(scene, camera)
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(128, 128), 0.42, 0.35, 0.72)
+    const copyPass = new ShaderPass(CopyShader)
 
-canvas.addEventListener('webglcontextlost', onLost)
+    copyPass.renderToScreen = true
+    composer.setPixelRatio(1)
+    composer.addPass(renderPass)
+    composer.addPass(bloomPass)
+    composer.addPass(copyPass)
 
-const sizeCanvas = (): void => {
-const dpr = Math.min(window.devicePixelRatio || 1, 2)
-let scale = dpr * quality
-const pixels = cssWidth * cssHeight * scale * scale
+    const basis = createBasis()
 
-if (pixels > maxPixels) scale *= Math.sqrt(maxPixels / pixels)
+    let lost = false
+    let lastNow = 0
+    let sampleTime = 0
+    let sampleCount = 0
 
-const width = Math.max(2, Math.round(cssWidth * scale))
-const height = Math.max(2, Math.round(cssHeight * scale))
+    const observer = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(entries => {
+            const rect = entries[0].contentRect
 
-if (canvas.width !== width || canvas.height !== height) {
-canvas.width = width
-canvas.height = height
-context.viewport(0, 0, width, height)
-}
-}
+            cssWidth = rect.width
+            cssHeight = rect.height
+        })
+        : null
 
-// Keep the frame rate smooth by trading resolution, never motion
-const adapt = (now: number): void => {
-if (lastNow) {
-const delta = now - lastNow
+    observer?.observe(canvas)
 
-if (delta < 250) {
-sampleTime += delta
-sampleCount++
-}
-}
+    const onLost = (event: Event): void => {
+        event.preventDefault()
+        lost = true
+        onFailure()
+    }
 
-lastNow = now
+    canvas.addEventListener('webglcontextlost', onLost)
 
-if (sampleCount < 45) return
+    const sizeCanvas = (): void => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        let scale = dpr * quality
+        const pixels = cssWidth * cssHeight * scale * scale
 
-const average = sampleTime / sampleCount
+        if (pixels > maxPixels) scale *= Math.sqrt(maxPixels / pixels)
 
-sampleTime = 0
-sampleCount = 0
+        const width = Math.max(2, Math.round(cssWidth * scale))
+        const height = Math.max(2, Math.round(cssHeight * scale))
 
-if (average > 24 && quality > minQuality) quality = Math.max(minQuality, quality * 0.84)
-else if (average < 17.6 && quality < maxQuality) quality = Math.min(maxQuality, quality * 1.05)
-}
+        if (currentWidth !== width || currentHeight !== height) {
+            currentWidth = width
+            currentHeight = height
+            webgl.setSize(width, height, false)
+            composer.setSize(width, height)
+            uniforms.resolution.value.set(width, height)
+        }
+    }
 
-const render = (frame: UniverseFrame): void => {
-if (lost) return
+    // Keep the frame rate smooth by trading resolution, never motion
+    const adapt = (now: number): void => {
+        if (lastNow) {
+            const delta = now - lastNow
 
-adapt(performance.now())
-sizeCanvas()
+            if (delta < 250) {
+                sampleTime += delta
+                sampleCount++
+            }
+        }
 
-const params = frame.params
-const boost = frame.boost
-const tilt = frame.tilt
-const camera = computeCamera(params, boost, tilt, canvas.width, canvas.height, basis)
+        lastNow = now
 
-context.uniform2f(uniforms.u_resolution, canvas.width, canvas.height)
-context.uniform1f(uniforms.u_time, frame.time)
-context.uniform3f(uniforms.u_camPos, camera.px, camera.py, camera.pz)
-context.uniform3f(uniforms.u_camRight, camera.rx, camera.ry, camera.rz)
-context.uniform3f(uniforms.u_camUp, camera.ux, camera.uy, camera.uz)
-context.uniform3f(uniforms.u_camForward, camera.fx, camera.fy, camera.fz)
-context.uniform1f(uniforms.u_tanHalfFov, camera.tanHalf)
-context.uniform2f(uniforms.u_shift, params.shiftX * camera.aspect, params.shiftY)
-context.uniform1f(uniforms.u_disk, params.disk * (1 + 0.35 * boost + 0.4 * tilt))
-context.uniform1f(uniforms.u_ring, params.ring * (1 + 0.3 * boost))
-context.uniform1f(uniforms.u_stars, params.stars)
-context.uniform1f(uniforms.u_jet, params.jet)
-context.uniform1f(uniforms.u_exposure, params.exposure * (1 + 0.12 * boost + 0.1 * tilt))
-context.uniform1f(uniforms.u_reveal, frame.reveal)
-context.uniform2f(uniforms.u_pointer, frame.pointerX, frame.pointerY)
-context.uniform1f(uniforms.u_pointerPull, frame.reducedMotion ? 0 : frame.pointerPull)
-context.uniform1f(uniforms.u_stepScale, quality < 0.45 ? 1.35 : 1)
-context.uniform1f(uniforms.u_streak, params.streak)
-context.drawArrays(context.TRIANGLES, 0, 3)
-}
+        if (sampleCount < 45) return
 
-const dispose = (): void => {
-observer?.disconnect()
-canvas.removeEventListener('webglcontextlost', onLost)
-context.deleteBuffer(buffer)
-context.deleteProgram(program)
-}
+        const average = sampleTime / sampleCount
 
-return { render, dispose }
+        sampleTime = 0
+        sampleCount = 0
+
+        if (average > 26 && quality > minQuality) quality = Math.max(minQuality, quality * 0.88)
+        else if (average < 17.6 && quality < maxQuality) quality = Math.min(maxQuality, quality * 1.05)
+    }
+
+    const render = (frame: UniverseFrame): void => {
+        if (lost || disposed) return
+
+        adapt(performance.now())
+        sizeCanvas()
+
+        const params = frame.params
+        const boost = frame.boost
+        const tilt = frame.tilt
+        const cameraBasis = computeCamera(params, boost, tilt, currentWidth, currentHeight, basis)
+
+        uniforms.time.value = frame.reducedMotion ? 0 : frame.time
+        uniforms.cam_pos.value.set(cameraBasis.px, cameraBasis.py, cameraBasis.pz)
+        uniforms.cam_right.value.set(cameraBasis.rx, cameraBasis.ry, cameraBasis.rz)
+        uniforms.cam_up.value.set(cameraBasis.ux, cameraBasis.uy, cameraBasis.uz)
+        uniforms.cam_dir.value.set(cameraBasis.fx, cameraBasis.fy, cameraBasis.fz)
+        uniforms.tan_half_fov.value = cameraBasis.tanHalf
+        uniforms.cam_shift.value.set(params.shiftX * cameraBasis.aspect, params.shiftY)
+        uniforms.u_disk.value = params.disk * (1 + 0.35 * boost + 0.4 * tilt)
+        uniforms.u_stars.value = params.stars
+        uniforms.u_exposure.value = params.exposure * (1 + 0.12 * boost + 0.1 * tilt)
+        uniforms.u_reveal.value = frame.reveal
+        uniforms.u_pointer.value.set(frame.pointerX, frame.pointerY)
+        uniforms.u_pointerPull.value = frame.reducedMotion ? 0 : frame.pointerPull
+
+        bloomPass.strength = 0.42 + 0.15 * boost
+
+        composer.render()
+    }
+
+    const dispose = (): void => {
+        disposed = true
+        observer?.disconnect()
+        canvas.removeEventListener('webglcontextlost', onLost)
+        geometry.dispose()
+        material.dispose()
+        placeholder.dispose()
+        loadedTextures.forEach(texture => texture.dispose())
+        bloomPass.dispose()
+        composer.dispose()
+        webgl.dispose()
+    }
+
+    return { render, dispose }
 }

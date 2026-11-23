@@ -137,65 +137,6 @@ useEffect(() => {
 if (phase !== 'entering') return
 
 const timer = window.setTimeout(() => {
-import type { FC, ReactNode } from 'react'
-
-useEffect(() => {
-const handleStart = (url: string, options: { shallow: boolean }): void => {
-if (options?.shallow) return
-if (normalize(url) === stageKeyRef.current) return
-
-startLeave(url)
-}
-
-const handleError = (error: { cancelled?: boolean }): void => {
-if (error?.cancelled) return
-
-leaveStartRef.current = null
-setHidden(false)
-cancelLeave(stageKeyRef.current)
-setPhase('entering')
-}
-
-router.events.on('routeChangeStart', handleStart)
-router.events.on('routeChangeError', handleError)
-
-return () => {
-router.events.off('routeChangeStart', handleStart)
-router.events.off('routeChangeError', handleError)
-}
-}, [router.events, startLeave])
-
-useEffect(() => {
-if (routeKey === stageKeyRef.current) {
-setStage(previous => (
-previous.Component === Component && previous.pageProps === pageProps
-? previous
-: { Component, pageProps, key: routeKey }
-))
-
-return
-}
-
-if (leaveStartRef.current === null) startLeave(routeKey)
-
-const elapsed = performance.now() - (leaveStartRef.current ?? performance.now())
-const timer = window.setTimeout(() => {
-leaveStartRef.current = null
-stageKeyRef.current = routeKey
-beginEnter(routeKey)
-window.scrollTo(0, 0)
-setHidden(false)
-setStage({ Component, pageProps, key: routeKey })
-setPhase('entering')
-}, Math.max(0, leaveDuration() - elapsed))
-
-return () => window.clearTimeout(timer)
-}, [Component, pageProps, routeKey, startLeave])
-
-useEffect(() => {
-if (phase !== 'entering') return
-
-const timer = window.setTimeout(() => {
 setPhase('idle')
 finishEnter()
 }, enterDuration() + 200)
