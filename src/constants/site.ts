@@ -23,6 +23,7 @@ socials: [
 }
 
 export const NAVIGATION = [
+{ label: "Play", href: '/play' },
 { label: "Studio", href: '/studio' },
 { label: "Contact", href: '/contact' }
 ]

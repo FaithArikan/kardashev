@@ -24,7 +24,7 @@ Please try again in a moment.
 
 <Gravity kind='text' fall={false} delay={700} className='mt-10'>
 <UmbraLink href='/' className='label-caps link-line text-muted-foreground transition-colors duration-500 hover:text-flare'>
-Back to VOIDEN
+{`Back to ${siteConfig.name}`}
 </UmbraLink>
 </Gravity>
 </main>

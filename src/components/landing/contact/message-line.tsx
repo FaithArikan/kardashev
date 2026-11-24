@@ -111,7 +111,7 @@ return (
 const sending = status === 'sending'
 
 return (
-<form onSubmit={submit} noValidate className='flex w-full flex-col items-center px-6 text-center'>
+<form onSubmit={submit} noValidate className='flex w-full flex-col items-center px-6 text-center drop-shadow-[0_1px_14px_rgba(0,0,0,0.95)]'>
 <div className={cn('relative w-full max-w-[min(68rem,88vw)]', sending && 'umbra-transmit')}>
 <label htmlFor='signal-message' className='sr-only'>
 Your message
@@ -120,7 +120,7 @@ Your message
 {message === '' && !focused && (
 <p
 aria-hidden='true'
-className='display-serif pointer-events-none absolute inset-x-0 top-0 text-[clamp(2.25rem,5.4vw,6rem)] leading-[1.08] text-foreground/55'
+className='display-serif pointer-events-none absolute inset-x-0 top-0 text-[clamp(2.25rem,5.4vw,6rem)] leading-[1.08] text-foreground/70'
 >
 {CONTACT_PROMPT}
 <span className='umbra-caret ml-[0.06em] inline-block h-[0.78em] w-px translate-y-[0.06em] bg-flare' />
@@ -166,7 +166,7 @@ onChange={event => {
 setEmail(event.target.value)
 if (error) setError(null)
 }}
-className='w-full border-b border-foreground/20 bg-transparent pb-2 text-center font-serif text-[1.125rem] font-light text-foreground caret-corona outline-none transition-colors duration-500 placeholder:text-muted-foreground/80 focus:border-corona/70 md:text-[1.25rem]'
+className='w-full border-b border-foreground/45 bg-transparent pb-2 text-center font-serif text-[1.125rem] font-light text-foreground caret-corona outline-none transition-colors duration-500 placeholder:text-foreground/70 focus:border-flare md:text-[1.25rem]'
 />
 
 <input
@@ -185,7 +185,7 @@ type='submit'
 disabled={sending}
 className={cn(
 'label-caps link-line transition-[color,opacity] duration-500',
-ready ? 'text-flare' : 'text-muted-foreground/70 hover:text-foreground'
+ready ? 'text-flare' : 'text-foreground/85 hover:text-flare'
 )}
 >
 {sending ? "Sending" : "Send"}

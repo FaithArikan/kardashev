@@ -201,9 +201,20 @@ display: none;
 }
 body {
 @apply bg-background text-foreground;
+user-select: none;
+-webkit-user-select: none;
+}
+input, textarea {
+user-select: text;
+-webkit-user-select: text;
 }
 html {
 @apply font-sans antialiased;
+}
+html[data-hero-lock='true'],
+html[data-hero-lock='true'] body {
+overflow: hidden !important;
+overscroll-behavior: none;
 }
 }
 

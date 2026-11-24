@@ -1,5 +1,6 @@
 export type ViewKey =
 | 'home'
+| 'play'
 | 'work'
 | 'project'
 | 'studio'
@@ -53,7 +54,7 @@ export const VIEWS: Record<ViewKey, ViewDefinition> = {
             roll: 0,
             fov: 84,
             shiftX: 0,
-            shiftY: -0.45,
+            shiftY: -0.26,
             disk: 1,
             ring: 1,
             stars: 1,
@@ -79,6 +80,30 @@ export const VIEWS: Record<ViewKey, ViewDefinition> = {
                 exposure: 0.85,
                 streak: 0.3
             }
+        }
+    },
+    // Play: focused celestial stage framed on the left so the right command rail stays clear
+    play: {
+        base: {
+            distance: 7.4,
+            inclination: 12,
+            azimuth: 18,
+            roll: 0,
+            fov: 62,
+            shiftX: -0.22,
+            shiftY: 0.02,
+            disk: 1,
+            ring: 1,
+            stars: 1,
+            jet: 0.5,
+            exposure: 1.05,
+            streak: 0.45
+        },
+        compact: {
+            distance: 8.6,
+            shiftX: 0,
+            shiftY: 0.28,
+            fov: 66
         }
     },
     // Work: smaller and quiet in the upper right
@@ -233,6 +258,7 @@ export const viewForPath = (path: string): ViewKey => {
 const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
 
 if (clean === '/') return 'home'
+if (clean === '/play') return 'play'
 if (clean === '/work') return 'work'
 if (clean.startsWith('/work/')) return 'project'
 if (clean === '/studio') return 'studio'

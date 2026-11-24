@@ -37,7 +37,7 @@ as,
 {
 ...rest,
 ref,
-'data-gravity': 'pending',
+'data-gravity': ref.current?.dataset.gravity === 'revealed' ? 'revealed' : 'pending',
 'data-gravity-kind': kind
 },
 children

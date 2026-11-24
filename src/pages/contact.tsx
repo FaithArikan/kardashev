@@ -24,16 +24,16 @@ Contact Ozymandias
 </h1>
 
 <section id='contact' className='relative flex min-h-[100svh] flex-col items-center justify-center pb-36 pt-28 md:pb-24 md:pt-24'>
-<Gravity kind='block' fall={false} delay={500} className='w-full'>
+<Gravity kind='block' fall={false} delay={150} className='w-full'>
 <MessageLine />
 </Gravity>
 
-<footer className='absolute inset-x-0 bottom-12 flex flex-col gap-3 px-6 md:bottom-10 md:flex-row md:items-baseline md:justify-between md:px-10'>
-<Gravity as='p' kind='text' fall={false} delay={1300} className='mono-note order-2 text-muted-foreground md:order-1'>
+<footer className='absolute inset-x-0 bottom-10 flex flex-col gap-3 px-6 md:bottom-10 md:flex-row md:items-baseline md:justify-between md:px-10'>
+<Gravity as='p' kind='text' fall={false} delay={450} className='mono-note order-2 text-muted-foreground md:order-1'>
 {COLOPHON}
 </Gravity>
 
-<Gravity as='ul' kind='text' fall={false} delay={1150} className='mono-note order-1 flex gap-6 md:order-2'>
+<Gravity as='ul' kind='text' fall={false} delay={350} className='mono-note order-1 flex flex-wrap gap-x-5 gap-y-2 md:order-2 md:gap-6'>
 {LINKS.map(link => (
 <li key={link.label}>
 <a

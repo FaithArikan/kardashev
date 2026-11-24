@@ -3,7 +3,7 @@ import type { FC, ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Seo } from '@/components/generals/seo'
 import { Layout } from '@/components/generals/layout'
-import Gravity from '@/components/universe/gravity'
+import { UmbraLink } from '@/components/generals/umbra-link'
 import { ProjectionChart } from '@/components/kardashev/projection-chart'
 import { MarxistReading } from '@/components/kardashev/marxist-reading'
 import {
@@ -14,6 +14,8 @@ import {
   type GrowthPresetId,
   type ScenarioId
 } from '@/lib/kardashev'
+
+const BLOCKED_SCROLL_KEYS = new Set(['ArrowDown', 'PageDown', 'Space', ' ', 'End'])
 
 const Home: FC = (): ReactNode => {
   const [growthId, setGrowthId] = useState<GrowthPresetId>('historical')
@@ -46,6 +48,97 @@ const Home: FC = (): ReactNode => {
     }
   }, [])
 
+  // Lock page scrolling on the hero so visitors only descend via the top-right navigation
+  useEffect(() => {
+    const root = document.documentElement
+    let navigatingDown = false
+    let unlockTimer = 0
+    let lockTimer = 0
+
+    const lockHero = (): void => {
+      root.setAttribute('data-hero-lock', 'true')
+    }
+
+    const unlockHero = (): void => {
+      root.removeAttribute('data-hero-lock')
+    }
+
+    const isLocked = (): boolean => root.getAttribute('data-hero-lock') === 'true'
+
+    const initialHash = window.location.hash.replace('#', '')
+    if (initialHash && initialHash !== 'hero') {
+      unlockHero()
+    } else if (window.scrollY < 10) {
+      lockHero()
+    }
+
+    const onWheel = (event: WheelEvent): void => {
+      if (isLocked()) event.preventDefault()
+    }
+
+    const onTouchMove = (event: TouchEvent): void => {
+      if (isLocked()) event.preventDefault()
+    }
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isLocked() && BLOCKED_SCROLL_KEYS.has(event.key)) {
+        event.preventDefault()
+      }
+    }
+
+    const onScroll = (): void => {
+      if (!navigatingDown && window.scrollY <= 2) {
+        lockHero()
+      }
+    }
+
+    const onNavigateSection = (event: Event): void => {
+      const sectionId = (event as CustomEvent<string>).detail
+
+      window.clearTimeout(unlockTimer)
+      window.clearTimeout(lockTimer)
+
+      if (sectionId === 'hero') {
+        navigatingDown = false
+        unlockHero()
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        lockTimer = window.setTimeout(() => {
+          if (window.scrollY <= 4) lockHero()
+        }, 700)
+        return
+      }
+
+      const target = document.getElementById(sectionId)
+      if (!target) return
+
+      navigatingDown = true
+      unlockHero()
+      window.requestAnimationFrame(() => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+      unlockTimer = window.setTimeout(() => {
+        navigatingDown = false
+      }, 900)
+    }
+
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('kardashev:navigate-section', onNavigateSection)
+
+    return () => {
+      window.clearTimeout(unlockTimer)
+      window.clearTimeout(lockTimer)
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('kardashev:navigate-section', onNavigateSection)
+      unlockHero()
+    }
+  }, [])
+
   const live = useMemo(
     () => getLiveKardashev(nowMs, preset.rate),
     [nowMs, preset.rate]
@@ -67,7 +160,7 @@ const Home: FC = (): ReactNode => {
         description='Humanity’s live position on the Kardashev scale, Type I–III timeline projections, and Rosa Luxemburg’s warning: Socialism or Barbarism.'
       />
 
-      {/* Hero: Black hole small and luminous at the bottom,
+      {/* Hero: Black hole luminous in the lower middle,
           with the giant live Kardashev number morphing in after loading */}
       <section
         id='hero'
@@ -103,24 +196,16 @@ const Home: FC = (): ReactNode => {
               Type I Target: <span className='text-flare'>~{yearTip1}</span>
             </span>
           </div>
-        </div>
 
-        <Gravity
-          kind='text'
-          fall={false}
-          delay={550}
-          className='absolute bottom-8 right-5 flex items-center gap-3 sm:bottom-12 sm:right-6 md:bottom-14 md:right-[7vw] md:gap-4'
-        >
-          <a
-            href='#grafik'
-            className='label-caps flex items-center gap-3 text-muted-foreground transition-colors hover:text-flare md:gap-4'
-          >
-            <span>Scroll</span>
-            <span aria-hidden='true' className='relative block h-8 w-px overflow-hidden bg-foreground/10 md:h-10'>
-              <span className='umbra-scroll-line absolute inset-0 block bg-flare/70' />
-            </span>
-          </a>
-        </Gravity>
+          <div className='mt-7 flex items-center justify-center md:mt-9'>
+            <UmbraLink
+              href='/play'
+              className='label-caps border border-flare/45 bg-void/65 px-7 py-3 text-flare backdrop-blur-sm transition-all duration-500 hover:border-flare hover:bg-flare/10'
+            >
+              Enter Simulation · Play →
+            </UmbraLink>
+          </div>
+        </div>
       </section>
 
       {/* Section 2: Projection Chart */}
@@ -154,6 +239,10 @@ const Home: FC = (): ReactNode => {
         </p>
         <a
           href='#hero'
+          onClick={event => {
+            event.preventDefault()
+            window.dispatchEvent(new CustomEvent('kardashev:navigate-section', { detail: 'hero' }))
+          }}
           className='label-caps link-line text-flare'
         >
           Back to Top ↑
