@@ -1,5 +1,9 @@
 import type { StageId } from '@/lib/game/types'
 
+import { STORAGE_KEY } from '@/lib/game/engine'
+
+const VALID_STAGES = new Set<StageId>(['earth', 'moon', 'mars', 'sun', 'blackhole'])
+
 export interface GameBridgeState {
     active: boolean
     viewedStage: StageId
@@ -53,4 +57,23 @@ export const setGameClickHandler = (
     handler: ((clientX: number, clientY: number) => void) | null
 ): void => {
     bridge.onBodyClick = handler
+}
+
+export const syncBridgeStageFromStorage = (): void => {
+    if (typeof window === 'undefined') return
+
+    try {
+        const raw = window.localStorage.getItem(STORAGE_KEY)
+
+        if (!raw) return
+
+        const parsed = JSON.parse(raw) as { viewedStage?: unknown }
+
+        if (typeof parsed.viewedStage === 'string' && VALID_STAGES.has(parsed.viewedStage as StageId)) {
+            bridge.viewedStage = parsed.viewedStage as StageId
+        }
+    }
+    catch {
+        // Ignore storage errors
+    }
 }

@@ -156,7 +156,7 @@ const Home: FC = (): ReactNode => {
   return (
     <Layout>
       <Seo
-        title='Socialism or Barbarism · Kardashev Scale'
+        title='Kardashev: Socialism or Barbarism'
         description='Humanity’s live position on the Kardashev scale, Type I–III timeline projections, and Rosa Luxemburg’s warning: Socialism or Barbarism.'
       />
 
@@ -202,7 +202,7 @@ const Home: FC = (): ReactNode => {
               href='/play'
               className='label-caps border border-flare/45 bg-void/65 px-7 py-3 text-flare backdrop-blur-sm transition-all duration-500 hover:border-flare hover:bg-flare/10'
             >
-              Enter Simulation · Play →
+              Play →
             </UmbraLink>
           </div>
         </div>
@@ -235,7 +235,7 @@ const Home: FC = (): ReactNode => {
 
       <footer className='relative mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 border-t border-border/60 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 md:px-[5vw]'>
         <p className='mono-note'>
-          Kardashev Scale — “Socialism or Barbarism”
+          Kardashev Scale · “Socialism or Barbarism”
         </p>
         <a
           href='#hero'

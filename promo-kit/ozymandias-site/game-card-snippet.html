@@ -1,0 +1,129 @@
+<!--
+  OZYMANDIAS.GAMES — Game Card Component Snippet
+  Includes both Landscape (16:9) and Portrait (3:4) card variants matching the UMBRA dark-luxury palette.
+  Images:
+    - Landscape: promo-kit/ozymandias-site/ozymandias-card-landscape-1280x720.png
+    - Portrait:  promo-kit/ozymandias-site/ozymandias-card-portrait-900x1200.png
+-->
+
+<style>
+  .ozy-kardashev-card {
+    --void: #000000;
+    --ink: #ede8df;
+    --muted: #9a9389;
+    --flare: #fff1dc;
+    --corona: #f2c27e;
+    --ember: #c9682c;
+    --border: rgba(237, 232, 223, 0.14);
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--void);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.45s ease, box-shadow 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ozy-kardashev-card:hover {
+    border-color: rgba(242, 194, 126, 0.55);
+    box-shadow: 0 0 42px rgba(242, 194, 126, 0.12), 0 18px 48px rgba(0, 0, 0, 0.85);
+    transform: translateY(-3px);
+  }
+
+  .ozy-kardashev-card__media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9; /* Change to 3 / 4 if using ozymandias-card-portrait-900x1200.png */
+    overflow: hidden;
+    background: #000;
+  }
+
+  .ozy-kardashev-card__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), filter 0.6s ease;
+  }
+
+  .ozy-kardashev-card:hover .ozy-kardashev-card__media img {
+    transform: scale(1.035);
+    filter: brightness(1.06);
+  }
+
+  .ozy-kardashev-card__body {
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(12, 10, 8, 0.96), #000000);
+  }
+
+  .ozy-kardashev-card__meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--corona);
+  }
+
+  .ozy-kardashev-card__title {
+    margin: 2px 0 0;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 300;
+    font-size: 1.75rem;
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    color: var(--flare);
+  }
+
+  .ozy-kardashev-card__desc {
+    margin: 0;
+    font-family: 'Manrope', system-ui, sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  .ozy-kardashev-card__cta {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Manrope', system-ui, sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--flare);
+  }
+</style>
+
+<a class="ozy-kardashev-card" href="https://kardashev.ozymandias.games" target="_blank" rel="noopener">
+  <div class="ozy-kardashev-card__media">
+    <img
+      src="/images/ozymandias-card-landscape-1280x720.png"
+      alt="Kardashev: Socialism or Barbarism"
+      loading="lazy"
+    />
+  </div>
+  <div class="ozy-kardashev-card__body">
+    <div class="ozy-kardashev-card__meta">
+      <span>WebGL Cosmic Idler</span>
+      <span>2026</span>
+    </div>
+    <h3 class="ozy-kardashev-card__title">Kardashev: Socialism or Barbarism</h3>
+    <p class="ozy-kardashev-card__desc">
+      Guide humanity from Earth to Sagittarius A* across 5 cosmic stages. Every Watt has a political cost.
+    </p>
+    <span class="ozy-kardashev-card__cta">Enter Simulation →</span>
+  </div>
+</a>

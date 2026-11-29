@@ -1,0 +1,401 @@
+/* ==========================================================================
+   KARDASHEV: SOCIALISM OR BARBARISM
+   Custom CSS for itch.io (UMBRA Aesthetic — matches kardashev.ozymandias.games)
+   --------------------------------------------------------------------------
+   HOW TO USE ON ITCH.IO:
+   1. Open your game page -> Edit Theme -> Custom CSS (requires itch.io CSS access)
+      OR paste into your itch.io Custom CSS box.
+   2. Set Theme Editor colors to match:
+      - Background:   #000000
+      - Body BG:      #050505 (or transparent / 92% opacity)
+      - Text:         #ede8df
+      - Link:         #f2c27e
+      - Button:       #f2c27e (FG: #000000)
+   3. Upload:
+      - Banner:       promo-kit/itch/itch-banner-1200x350.png
+      - Background:   promo-kit/itch/itch-background-1920x1080.png
+        (Repeat: No Repeat · Fixed: Yes · Position: Center Top · Cover)
+      - Cover Image:  promo-kit/itch/itch-cover-630x500.png
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600&display=swap');
+
+:root {
+  --umbra-void: #000000;
+  --umbra-surface: rgba(7, 6, 5, 0.88);
+  --umbra-surface-solid: #070605;
+  --umbra-ink: #ede8df;
+  --umbra-muted: #9a9389;
+  --umbra-flare: #fff1dc;
+  --umbra-corona: #f2c27e;
+  --umbra-ember: #c9682c;
+  --umbra-umber: #4a2816;
+  --umbra-border: rgba(237, 232, 223, 0.13);
+  --umbra-border-strong: rgba(242, 194, 126, 0.38);
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------- Page Canvas & Ambient Background ---------- */
+
+body.game_page,
+body.responsive {
+  background-color: var(--umbra-void) !important;
+  background-attachment: fixed !important;
+  background-position: center top !important;
+  background-size: cover !important;
+  color: var(--umbra-ink) !important;
+  font-family: var(--font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+  selection-background-color: rgba(242, 194, 126, 0.28);
+}
+
+::selection {
+  background: rgba(242, 194, 126, 0.28);
+  color: var(--umbra-flare);
+}
+
+/* Subtle film grain vignette across the viewport */
+.game_page::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Main Column Container ---------- */
+
+.wrapper,
+.inner_column {
+  background-color: var(--umbra-surface) !important;
+  border-left: 1px solid var(--umbra-border);
+  border-right: 1px solid var(--umbra-border);
+  box-shadow: 0 0 90px rgba(0, 0, 0, 0.92), 0 0 1px rgba(242, 194, 126, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+/* ---------- Header Banner ---------- */
+
+.header.has_image {
+  border-bottom: 1px solid var(--umbra-border);
+  position: relative;
+  overflow: hidden;
+}
+
+.header.has_image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.header h1.game_title {
+  font-family: var(--font-serif) !important;
+  font-weight: 300 !important;
+  letter-spacing: -0.02em;
+  color: var(--umbra-flare) !important;
+}
+
+/* ---------- Embedded WebGL Game Frame ---------- */
+
+.game_frame,
+.embed_wrapper {
+  background: #000000 !important;
+  border: 1px solid var(--umbra-border-strong) !important;
+  box-shadow:
+    0 0 48px rgba(242, 194, 126, 0.08),
+    0 24px 64px rgba(0, 0, 0, 0.85) !important;
+  border-radius: 2px !important;
+}
+
+.game_frame .load_iframe_btn,
+.iframe_placeholder .button {
+  background: rgba(0, 0, 0, 0.78) !important;
+  color: var(--umbra-flare) !important;
+  border: 1px solid var(--umbra-corona) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.28em !important;
+  text-transform: uppercase !important;
+  padding: 14px 28px !important;
+  border-radius: 2px !important;
+  text-shadow: none !important;
+  box-shadow: 0 0 28px rgba(242, 194, 126, 0.16) !important;
+  transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.game_frame .load_iframe_btn:hover,
+.iframe_placeholder .button:hover {
+  background: rgba(242, 194, 126, 0.14) !important;
+  border-color: var(--umbra-flare) !important;
+  box-shadow: 0 0 36px rgba(242, 194, 126, 0.3) !important;
+}
+
+/* ---------- Typography & Prose ---------- */
+
+.formatted_description,
+.user_formatted {
+  color: rgba(237, 232, 223, 0.88) !important;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.formatted_description h1,
+.formatted_description h2,
+.formatted_description h3 {
+  font-family: var(--font-serif) !important;
+  font-weight: 300 !important;
+  color: var(--umbra-flare) !important;
+  letter-spacing: -0.015em;
+  margin-top: 2.1em;
+  margin-bottom: 0.65em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--umbra-border);
+}
+
+.formatted_description h2 {
+  font-size: 2rem;
+}
+
+.formatted_description h3 {
+  font-size: 1.45rem;
+}
+
+.formatted_description strong {
+  color: var(--umbra-flare);
+  font-weight: 600;
+}
+
+.formatted_description em {
+  font-family: var(--font-serif);
+  font-size: 1.08em;
+  color: var(--umbra-corona);
+}
+
+.formatted_description blockquote {
+  margin: 1.8em 0;
+  padding: 16px 22px;
+  border-left: 2px solid var(--umbra-corona) !important;
+  background: linear-gradient(90deg, rgba(242, 194, 126, 0.06), transparent) !important;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-style: italic;
+  color: var(--umbra-flare);
+}
+
+.formatted_description code,
+.formatted_description pre {
+  font-family: var(--font-mono) !important;
+  background: rgba(255, 241, 220, 0.05) !important;
+  border: 1px solid var(--umbra-border);
+  color: var(--umbra-corona);
+  border-radius: 2px;
+}
+
+.formatted_description hr {
+  border: 0;
+  height: 1px;
+  margin: 2.4em 0;
+  background: linear-gradient(90deg, transparent, var(--umbra-border-strong), transparent);
+}
+
+/* ---------- Links & Buttons ---------- */
+
+.game_page a {
+  color: var(--umbra-corona);
+  text-decoration: none;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.game_page a:hover {
+  color: var(--umbra-flare);
+}
+
+.button,
+.buy_btn,
+.download_btn,
+.follow_btn {
+  background: transparent !important;
+  color: var(--umbra-flare) !important;
+  border: 1px solid var(--umbra-border-strong) !important;
+  border-radius: 2px !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.18em !important;
+  text-transform: uppercase !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+  transition: all 0.3s ease !important;
+}
+
+.button:hover,
+.buy_btn:hover,
+.download_btn:hover,
+.follow_btn:hover {
+  background: rgba(242, 194, 126, 0.12) !important;
+  border-color: var(--umbra-flare) !important;
+  color: var(--umbra-flare) !important;
+}
+
+/* ---------- Sidebar, Screenshots & Info Panels ---------- */
+
+.right_col .screenshot_list img {
+  border: 1px solid var(--umbra-border);
+  border-radius: 2px;
+  transition: border-color 0.3s ease, transform 0.35s ease;
+}
+
+.right_col .screenshot_list img:hover {
+  border-color: var(--umbra-corona);
+  transform: translateY(-2px);
+}
+
+.game_info_panel_widget,
+.more_information_toggle,
+.game_comments_widget .post_comment_form textarea {
+  background: rgba(12, 10, 8, 0.72) !important;
+  border: 1px solid var(--umbra-border) !important;
+  border-radius: 2px !important;
+  color: var(--umbra-ink) !important;
+}
+
+.game_info_panel_widget table td {
+  border-color: var(--umbra-border) !important;
+  font-size: 13px;
+}
+
+.game_info_panel_widget table td:first-child {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--umbra-muted);
+}
+
+.jam_entry_widget,
+.game_page .jam_banner {
+  background: linear-gradient(90deg, rgba(201, 104, 44, 0.12), rgba(242, 194, 126, 0.08)) !important;
+  border: 1px solid var(--umbra-border-strong) !important;
+  border-radius: 2px !important;
+}
+
+/* ---------- Custom Description Components (use in itch-description.html) ---------- */
+
+.custom-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--umbra-corona);
+  margin-bottom: 10px;
+}
+
+.custom-jam-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--umbra-flare);
+  border: 1px solid var(--umbra-border-strong);
+  background: rgba(242, 194, 126, 0.07);
+  padding: 5px 12px;
+  border-radius: 2px;
+  margin-bottom: 16px;
+}
+
+.custom-duality-box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+
+.custom-path-card {
+  padding: 18px 20px;
+  background: rgba(10, 9, 8, 0.85);
+  border: 1px solid var(--umbra-border);
+  border-radius: 2px;
+}
+
+.custom-path-card.custom-path-socialism {
+  border-top: 2px solid var(--umbra-corona);
+}
+
+.custom-path-card.custom-path-barbarism {
+  border-top: 2px solid var(--umbra-ember);
+}
+
+.custom-path-title {
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 400;
+  color: var(--umbra-flare);
+  margin: 0 0 6px 0;
+}
+
+.custom-stage-list {
+  list-style: none !important;
+  padding: 0 !important;
+  margin: 18px 0 !important;
+  border-top: 1px solid var(--umbra-border);
+}
+
+.custom-stage-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--umbra-border);
+  font-size: 14px;
+}
+
+.custom-stage-k {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--umbra-corona);
+  white-space: nowrap;
+}
+
+.custom-footer-links {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--umbra-border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--umbra-muted);
+}
+
+/* ---------- Footer & Comments Polish ---------- */
+
+.game_comments_widget .community_post {
+  border-bottom: 1px solid var(--umbra-border) !important;
+}
+
+.footer {
+  border-top: 1px solid var(--umbra-border);
+  color: var(--umbra-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 720px) {
+  .wrapper,
+  .inner_column {
+    border-left: none;
+    border-right: none;
+  }
+
+  .formatted_description h2 {
+    font-size: 1.65rem;
+  }
+}

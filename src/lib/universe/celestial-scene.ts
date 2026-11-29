@@ -2,6 +2,7 @@ import type { StageId } from '@/lib/game/types'
 import type { GameBridgeState } from '@/lib/universe/game-bridge'
 
 import * as THREE from 'three'
+import { assetUrl } from '@/lib/utils'
 import { createSunAssembly } from '@/lib/universe/sun-assembly'
 import { createUpgradeModelsLayer } from '@/lib/universe/upgrade-models'
 
@@ -15,25 +16,25 @@ export interface CelestialBodySpec {
 export const CELESTIAL_SPECS: Record<StageId, CelestialBodySpec> = {
     earth: {
         id: 'earth',
-        position: new THREE.Vector3(-140, 0, -40),
+        position: new THREE.Vector3(-1400, 0, -320),
         radius: 2.2,
         cameraDistance: 7.4
     },
     moon: {
         id: 'moon',
-        position: new THREE.Vector3(-105, 8, -28),
+        position: new THREE.Vector3(-1120, 42, -240),
         radius: 1.65,
         cameraDistance: 5.8
     },
     mars: {
         id: 'mars',
-        position: new THREE.Vector3(-70, -6, -18),
+        position: new THREE.Vector3(-820, -48, -160),
         radius: 1.95,
         cameraDistance: 6.6
     },
     sun: {
         id: 'sun',
-        position: new THREE.Vector3(-35, 4, -10),
+        position: new THREE.Vector3(-500, 35, -85),
         radius: 2.55,
         cameraDistance: 8.6
     },
@@ -259,8 +260,52 @@ void main() {
 }
 `
 
+const BEAM_VERTEX_SHADER = `
+varying vec2 vUv;
+varying vec3 vViewNormal;
+varying vec3 vViewPos;
+
+void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewNormal = normalize(normalMatrix * normal);
+    vViewPos = mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+}
+`
+
+const BEAM_FRAGMENT_SHADER = `
+uniform vec3 uColor;
+uniform float uTime;
+uniform float uClickPulse;
+uniform float uOpacity;
+
+varying vec2 vUv;
+varying vec3 vViewNormal;
+varying vec3 vViewPos;
+
+void main() {
+    // vUv.y = 0 at Moon surface emitter, 1 at far end in deep space
+    vec3 viewDir = normalize(-vViewPos);
+    float core = pow(abs(dot(normalize(vViewNormal), viewDir)), 1.65);
+
+    // Smooth entry right off the lunar surface, seamless dissolve into space
+    float startFade = smoothstep(0.0, 0.04, vUv.y);
+    float endFade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.9) * smoothstep(1.0, 0.72, vUv.y);
+
+    // Traveling microwave energy packets moving from Moon toward Earth
+    float travel = 0.72 + 0.28 * sin(vUv.y * 26.0 - uTime * 7.5);
+    float emitterGlow = exp(-vUv.y * 14.0) * 0.75;
+
+    float alpha = (core * startFade * endFade * travel + core * emitterGlow) * uOpacity * (1.0 + 0.65 * uClickPulse);
+    vec3 col = mix(uColor, vec3(1.0, 0.96, 0.86), clamp(core * 0.55 + emitterGlow * 0.6, 0.0, 1.0));
+
+    gl_FragColor = vec4(col * (1.1 + 0.5 * uClickPulse), clamp(alpha, 0.0, 0.9));
+}
+`
+
 export interface CelestialScene {
-    update: (dt: number, simTime: number, bridge: GameBridgeState) => void
+    update: (dt: number, simTime: number, bridge: GameBridgeState, showCelestials?: boolean) => void
     setVisible: (visible: boolean) => void
     dispose: () => void
 }
@@ -336,14 +381,11 @@ export const createCelestialScene = (
     const sphereGeom = new THREE.SphereGeometry(1, 64, 48)
     disposables.push(sphereGeom)
 
-    // Pre-allocated scratch math (zero per-frame allocations)
     const earthAtmoHealthyColor = new THREE.Color(0x7cb8f0)
     const earthAtmoCriticalColor = new THREE.Color(0xd9562e)
     const earthPulseHealthyColor = new THREE.Color(0x8cc8ff)
 
-    // =========================================================================
-    // 1. EARTH
-    // =========================================================================
+    // Earth
     const earthGroup = new THREE.Group()
     earthGroup.position.copy(CELESTIAL_SPECS.earth.position)
     root.add(earthGroup)
@@ -367,8 +409,8 @@ export const createCelestialScene = (
         vertexShader: PLANET_VERTEX_SHADER,
         fragmentShader: PLANET_FRAGMENT_SHADER
     })
-    loadPlanetTexture('/textures/planets/earth.jpg', earthMat)
-    textureLoader.load('/textures/planets/earth-lights.png', tex => {
+    loadPlanetTexture(assetUrl('/textures/planets/earth.jpg'), earthMat)
+    textureLoader.load(assetUrl('/textures/planets/earth-lights.png'), tex => {
         if (disposed) {
             tex.dispose()
             return
@@ -431,9 +473,7 @@ export const createCelestialScene = (
     earthGroup.add(earthRing1, earthRing2)
     disposables.push(earthRing1.geometry, earthRing1.material as THREE.Material, earthRing2.geometry, earthRing2.material as THREE.Material)
 
-    // =========================================================================
-    // 2. MOON
-    // =========================================================================
+    // Moon
     const moonGroup = new THREE.Group()
     moonGroup.position.copy(CELESTIAL_SPECS.moon.position)
     root.add(moonGroup)
@@ -457,7 +497,7 @@ export const createCelestialScene = (
         vertexShader: PLANET_VERTEX_SHADER,
         fragmentShader: PLANET_FRAGMENT_SHADER
     })
-    loadPlanetTexture('/textures/planets/moon.jpg', moonMat)
+    loadPlanetTexture(assetUrl('/textures/planets/moon.jpg'), moonMat)
     disposables.push(moonMat)
 
     const moonMesh = new THREE.Mesh(sphereGeom, moonMat)
@@ -472,26 +512,50 @@ export const createCelestialScene = (
     moonGroup.add(moonRing)
     disposables.push(moonRing.geometry, moonRing.material as THREE.Material)
 
-    // Faint microwave power beam pointing toward Earth
-    const beamGeom = new THREE.CylinderGeometry(0.015, 0.08, 12, 16, 1, true)
-    const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xf5c469,
+    // Volumetric microwave power beam anchored cleanly on the Moon's surface pointing toward Earth
+    const beamLength = 18
+    const beamDir = CELESTIAL_SPECS.earth.position.clone().sub(CELESTIAL_SPECS.moon.position).normalize()
+    const beamGeom = new THREE.CylinderGeometry(0.14, 0.032, beamLength, 24, 1, true)
+    // Shift geometry so local y=0 is the exact Moon surface emitter and +Y extends toward Earth
+    beamGeom.translate(0, beamLength * 0.5, 0)
+    const beamMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uColor: { value: new THREE.Color(0xf5c469) },
+            uTime: { value: 0 },
+            uClickPulse: { value: 0 },
+            uOpacity: { value: 0.42 }
+        },
+        vertexShader: BEAM_VERTEX_SHADER,
+        fragmentShader: BEAM_FRAGMENT_SHADER,
         transparent: true,
-        opacity: 0.25,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false
     })
     const moonBeam = new THREE.Mesh(beamGeom, beamMat)
-    moonBeam.position.set(-5.5, -1.3, -1.8)
-    moonBeam.rotation.set(0.25, 0, Math.PI / 2 - 0.22)
+    moonBeam.position.copy(beamDir).multiplyScalar(CELESTIAL_SPECS.moon.radius * 0.985)
+    moonBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamDir)
     moonBeam.visible = false
     moonGroup.add(moonBeam)
-    disposables.push(beamGeom, beamMat)
 
-    // =========================================================================
-    // 3. MARS
-    // =========================================================================
+    // Subtle surface emitter halo where the beam originates on the Moon
+    const emitterGeom = new THREE.RingGeometry(0.02, 0.13, 24)
+    const emitterMat = new THREE.MeshBasicMaterial({
+        color: 0xffe4a8,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    })
+    const moonBeamEmitter = new THREE.Mesh(emitterGeom, emitterMat)
+    moonBeamEmitter.position.copy(beamDir).multiplyScalar(CELESTIAL_SPECS.moon.radius * 1.008)
+    moonBeamEmitter.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), beamDir)
+    moonBeamEmitter.visible = false
+    moonGroup.add(moonBeamEmitter)
+    disposables.push(beamGeom, beamMat, emitterGeom, emitterMat)
+
+    // Mars
     const marsGroup = new THREE.Group()
     marsGroup.position.copy(CELESTIAL_SPECS.mars.position)
     root.add(marsGroup)
@@ -515,7 +579,7 @@ export const createCelestialScene = (
         vertexShader: PLANET_VERTEX_SHADER,
         fragmentShader: PLANET_FRAGMENT_SHADER
     })
-    loadPlanetTexture('/textures/planets/mars.png', marsMat)
+    loadPlanetTexture(assetUrl('/textures/planets/mars.png'), marsMat)
     disposables.push(marsMat)
 
     const marsMesh = new THREE.Mesh(sphereGeom, marsMat)
@@ -548,9 +612,7 @@ export const createCelestialScene = (
     marsGroup.add(marsRing)
     disposables.push(marsRing.geometry, marsRing.material as THREE.Material)
 
-    // =========================================================================
-    // 4. SUN + SOLAR FLARE PROMINENCES + DYSON SWARM
-    // =========================================================================
+    // Sun
     const sunGroup = new THREE.Group()
     sunGroup.position.copy(CELESTIAL_SPECS.sun.position)
     root.add(sunGroup)
@@ -566,9 +628,7 @@ export const createCelestialScene = (
     sunGroup.add(sunDysonRing1, sunDysonRing2)
     disposables.push(sunDysonRing1.geometry, sunDysonRing1.material as THREE.Material, sunDysonRing2.geometry, sunDysonRing2.material as THREE.Material)
 
-    // =========================================================================
-    // 5. BLACK HOLE PENROSE COLLECTORS (mounted on blackHoleOrbitGroup)
-    // =========================================================================
+    // Black hole structures (mounted on blackHoleOrbitGroup)
     const bhStructuresGroup = new THREE.Group()
     bhStructuresGroup.visible = false
     blackHoleOrbitGroup.add(bhStructuresGroup)
@@ -589,8 +649,8 @@ export const createCelestialScene = (
         blackholeOrbit: bhStructuresGroup
     })
 
-    const update = (dt: number, simTime: number, bridge: GameBridgeState): void => {
-        if (!bridge.active) {
+    const update = (dt: number, simTime: number, bridge: GameBridgeState, showCelestials = bridge.active): void => {
+        if (!showCelestials) {
             root.visible = false
             bhStructuresGroup.visible = false
             return
@@ -632,8 +692,15 @@ export const createCelestialScene = (
         moonMat.uniforms.uTime.value = simTime
         moonRing.visible = moonCount >= 2
         moonRing.rotation.y += dt * 0.09
-        moonBeam.visible = (bridge.upgradeCounts['moon-free-beam'] ?? 0) > 0 || (bridge.upgradeCounts['moon-toll-sats'] ?? 0) > 0
-        beamMat.opacity = 0.2 + 0.12 * Math.sin(simTime * 3.0) + 0.2 * pulse
+        const beamActive = (bridge.upgradeCounts['moon-free-beam'] ?? 0) > 0 || (bridge.upgradeCounts['moon-toll-sats'] ?? 0) > 0
+        moonBeam.visible = beamActive
+        moonBeamEmitter.visible = beamActive
+        if (beamActive) {
+            beamMat.uniforms.uTime.value = simTime
+            beamMat.uniforms.uClickPulse.value = pulse
+            beamMat.uniforms.uOpacity.value = 0.36 + 0.08 * Math.sin(simTime * 2.6)
+            emitterMat.opacity = 0.45 + 0.15 * Math.sin(simTime * 3.5) + 0.25 * pulse
+        }
 
         // Mars uniforms & structures
         const marsCount = bridge.structureCounts.mars ?? 0

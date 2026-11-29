@@ -3,19 +3,24 @@ import type {
     DerivedStats,
     DispatchEntry,
     DispatchTone,
+    EndingArchive,
+    EndingId,
     GameState,
     StageId,
     UpgradeDef
 } from '@/lib/game/types'
 
 import { powerToKardashev } from '@/lib/kardashev'
-import { CRISES, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
+import { CRISES, ENDINGS, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
 
 export const GAME_STATE_VERSION = 2
 export const GAME_START_POWER_WATTS = 1e6
 export const STORAGE_KEY = 'umbra:kardashev-game:v1'
+export const ARCHIVE_STORAGE_KEY = 'umbra:kardashev-archive:v1'
 export const STRIKE_DURATION_SEC = 12
 export const STRIKE_COOLDOWN_SEC = 45
+export const OVERDRIVE_DURATION_SEC = 12
+export const OVERDRIVE_COOLDOWN_SEC = 45
 const HISTORY_SAMPLE_INTERVAL_SEC = 15
 const MAX_DISPATCHES = 40
 
@@ -27,6 +32,12 @@ export const getUpgradeById = (id: string): UpgradeDef | undefined =>
 
 export const getUpgradeCost = (upgrade: UpgradeDef, ownedCount: number): number =>
     Math.round(upgrade.baseCost * Math.pow(upgrade.costGrowth, ownedCount))
+
+export const getExpropriateCost = (upgrade: UpgradeDef): number =>
+    Math.max(5, Math.round(upgrade.baseCost * 0.5))
+
+export const getPrivatizeRefund = (upgrade: UpgradeDef): number =>
+    Math.max(5, Math.round(upgrade.baseCost * 0.45))
 
 export const getIdeologyLabel = (relations: number): string => {
     if (relations >= 55) return 'Universal Commons'
@@ -56,6 +67,11 @@ export const createInitialState = (): GameState => ({
     powerWatts: GAME_START_POWER_WATTS,
     energySurplus: 0,
     totalSurplusEarned: 0,
+    totalRentSiphoned: 0,
+    peakSolidarity: 0,
+    lowestStability: 100,
+    expropriations: 0,
+    privatizations: 0,
     solidarity: 0,
     stability: 100,
     filterCleared: false,
@@ -65,6 +81,8 @@ export const createInitialState = (): GameState => ({
     elapsedSec: 0,
     strikeRemainingSec: 0,
     strikeCooldownSec: 0,
+    overdriveRemainingSec: 0,
+    overdriveCooldownSec: 0,
     powerMultiplier: 1,
     activeCrisisId: null,
     resolvedCrises: [],
@@ -72,7 +90,7 @@ export const createInitialState = (): GameState => ({
         {
             id: 'init-k0',
             year: 1500,
-            text: 'K = 0.000 · 1.00 MW. Fire, water, and wind — before fossil capital or planetary commons, history stands open.',
+            text: 'K = 0.000 · 1.00 MW. Fire, water, and wind. Before fossil capital or planetary commons, the path is still open.',
             tone: 'neutral'
         }
     ],
@@ -94,13 +112,16 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
     const stageDef = STAGES[state.activeStage]
     const solidarityMultiplier = 1 + Math.min(1.6, state.solidarity * 0.0028)
     const isStrike = state.strikeRemainingSec > 0
+    const isOverdrive = state.overdriveRemainingSec > 0
 
     let basePowerPerSec = 0
     let baseSurplusPerSec = 0
     let clickSurplusBonus = 0
     let clickPowerBonus = 0
-    let solidarityPerSec = isStrike ? 0.85 : 0
-    let stabilityPerSec = isStrike ? 0.14 : 0
+    let solidarityPerSec = isStrike ? 0.85 : isOverdrive ? -0.35 : 0
+    let stabilityPerSec = isStrike ? 0.14 : isOverdrive ? -0.22 : 0
+    let socialismStructures = 0
+    let barbarismStructures = 0
 
     const structureCountsByStage: Record<StageId, number> = {
         earth: 0,
@@ -116,6 +137,9 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
         if (count <= 0) continue
 
         structureCountsByStage[upgrade.stage] += count
+        if (upgrade.alignment === 'socialism') socialismStructures += count
+        else if (upgrade.alignment === 'barbarism') barbarismStructures += count
+
         basePowerPerSec += upgrade.powerPerSec * count
         baseSurplusPerSec += upgrade.surplusPerSec * count
         clickSurplusBonus += upgrade.clickSurplusBonus * count
@@ -124,34 +148,70 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
         stabilityPerSec += upgrade.stabilityPerSec * count
     }
 
-    // Dialectical automation rule:
-    // Capital-dominated systems squeeze slightly higher short-term surplus at the cost of biosphere drain;
-    // Commons-dominated systems unlock solidarity synergy and gentle ecological recovery.
     const relationFactor = state.relations >= 0
         ? solidarityMultiplier
         : 1 + Math.min(0.55, (-state.relations / 100) * 0.55)
-
-    const powerPerSec = basePowerPerSec * state.powerMultiplier * relationFactor
-    const surplusPerSec = baseSurplusPerSec * (
-        state.relations >= 0
-            ? 1 + Math.min(0.55, state.solidarity * 0.0012)
-            : 1 + Math.min(0.35, (-state.relations / 100) * 0.35)
-    )
 
     const capitalRentRate = !isStrike && state.relations < -15
         ? clamp(((-state.relations - 15) / 85) * 0.38, 0, 0.38)
         : 0
 
-    const clickSurplus = (stageDef.baseClickSurplus + clickSurplusBonus) * (state.relations >= 0 ? 1 + Math.min(0.35, state.solidarity * 0.0008) : 1)
-    const clickPower = (stageDef.baseClickPower + clickPowerBonus) * state.powerMultiplier * relationFactor
+    // Capital flight during transition (+15 to +74) until solidarity consolidates or filter clears
+    const capitalFlightRate = !state.filterCleared && !isStrike && state.relations >= 15 && state.relations < 75
+        ? clamp((1 - Math.abs(state.relations - 45) / 30) * 0.18 + 0.04, 0.04, 0.22)
+        : 0
+
+    // Mixed commons/capital builds incur friction unless paused by a strike
+    const minSide = Math.min(socialismStructures, barbarismStructures)
+    const maxSide = Math.max(socialismStructures, barbarismStructures)
+    const classFrictionRate = !isStrike && minSide >= 2
+        ? clamp((minSide / Math.max(1, maxSide)) * clamp((minSide - 1) / 8, 0, 1) * 0.18, 0, 0.18)
+        : 0
+
+    // Late-stage penalties (Sun & Sgr A*)
+    const isLateStage = state.activeStage === 'sun' || state.activeStage === 'blackhole'
+    const imperialOverstretchRate = isLateStage && !isStrike && !isOverdrive && state.relations < -15
+        ? clamp(((-state.relations - 15) / 85) * 0.15, 0, 0.15)
+        : 0
+    const coordinationTargetSolidarity = state.activeStage === 'blackhole'
+        ? 480
+        : state.activeStage === 'sun'
+            ? 180
+            : 0
+    const coordinationLagRate = isLateStage && !isStrike && state.relations >= 15 && coordinationTargetSolidarity > 0 && state.solidarity < coordinationTargetSolidarity
+        ? clamp((1 - state.solidarity / coordinationTargetSolidarity) * 0.20, 0, 0.20)
+        : 0
+
+    const overdrivePowerFactor = isOverdrive ? 1.45 : 1
+    const overdriveSurplusFactor = isOverdrive ? 1.65 : 1
+    const overdriveClickFactor = isOverdrive ? 1.35 : 1
+
+    const powerPerSec = basePowerPerSec * state.powerMultiplier * relationFactor * overdrivePowerFactor
+    const surplusPerSec = baseSurplusPerSec * (
+        state.relations >= 0
+            ? (1 + Math.min(0.55, state.solidarity * 0.0012)) * (1 - capitalFlightRate)
+            : 1 + Math.min(0.42, (-state.relations / 100) * 0.42)
+    ) * (1 - classFrictionRate) * (1 - imperialOverstretchRate) * (1 - coordinationLagRate) * overdriveSurplusFactor
+
+    const clickSurplus = (stageDef.baseClickSurplus + clickSurplusBonus)
+        * (state.relations >= 0 ? 1 + Math.min(0.35, state.solidarity * 0.0008) : 1)
+        * overdriveClickFactor
+    const clickPower = (stageDef.baseClickPower + clickPowerBonus) * state.powerMultiplier * relationFactor * overdrivePowerFactor
 
     // Passive ecological pressure during the Great Filter window (Earth / Moon / Mars)
     if (!state.filterCleared && state.relations < -15) {
         stabilityPerSec -= ((-state.relations - 15) / 85) * 0.004
     }
-    else if (state.filterCleared) {
+    if (!state.filterCleared && classFrictionRate > 0) {
+        stabilityPerSec -= classFrictionRate * 0.015
+    }
+    if (state.filterCleared) {
         stabilityPerSec = Math.max(0, stabilityPerSec)
     }
+
+    const collapseEtaSec = !state.filterCleared && state.stability > 0 && stabilityPerSec < -1e-6
+        ? state.stability / -stabilityPerSec
+        : null
 
     const nextStage = stageDef.nextStage ? STAGES[stageDef.nextStage] : null
     const canAscend = Boolean(
@@ -171,7 +231,13 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
         clickPower,
         solidarityPerSec,
         stabilityPerSec,
+        collapseEtaSec,
         capitalRentRate,
+        capitalFlightRate,
+        classFrictionRate,
+        imperialOverstretchRate,
+        coordinationLagRate,
+        coordinationTargetSolidarity,
         solidarityMultiplier,
         ideologyLabel: getIdeologyLabel(state.relations),
         canAscend,
@@ -200,7 +266,7 @@ const appendDispatch = (
 }
 
 export const clickCelestial = (state: GameState): ClickResult => {
-    if (state.ending && !state.endingDismissed) {
+    if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) {
         return { state, gainedSurplus: 0, siphonedByCapital: 0, gainedPower: 0 }
     }
 
@@ -214,6 +280,7 @@ export const clickCelestial = (state: GameState): ClickResult => {
         ...state,
         energySurplus: state.energySurplus + gainedSurplus,
         totalSurplusEarned: state.totalSurplusEarned + gainedSurplus,
+        totalRentSiphoned: state.totalRentSiphoned + siphonedByCapital,
         powerWatts: state.powerWatts + gainedPower,
         clickCount: state.clickCount + 1
     }
@@ -269,7 +336,7 @@ export const buyUpgrade = (state: GameState, upgradeId: string): GameState => {
         dispatches = appendDispatch(
             dispatches,
             k,
-            'Federated Martian Councils secure planetary solidarity — the Great Filter is permanently overcome.',
+            'Federated Martian Councils secure planetary solidarity. The Great Filter is behind us.',
             'socialism'
         )
     }
@@ -296,23 +363,132 @@ export const buyUpgrade = (state: GameState, upgradeId: string): GameState => {
     }
 }
 
+export const canExpropriateUpgrade = (state: GameState, upgradeId: string): boolean => {
+    if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) return false
+
+    const upgrade = getUpgradeById(upgradeId)
+
+    if (!upgrade || upgrade.alignment !== 'barbarism') return false
+    if ((state.owned[upgradeId] ?? 0) <= 0) return false
+
+    return state.energySurplus >= getExpropriateCost(upgrade)
+}
+
+export const expropriateUpgrade = (state: GameState, upgradeId: string): GameState => {
+    const upgrade = getUpgradeById(upgradeId)
+
+    if (!upgrade || !canExpropriateUpgrade(state, upgradeId)) return state
+
+    const count = state.owned[upgradeId] ?? 0
+    const cost = getExpropriateCost(upgrade)
+    const nextOwned = { ...state.owned }
+
+    if (count <= 1) delete nextOwned[upgradeId]
+    else nextOwned[upgradeId] = count - 1
+
+    const relationsShift = Math.max(2, Math.round(Math.abs(upgrade.relationsDelta) * 0.5))
+    const nextSolidarity = state.solidarity + 2
+    const k = powerToKardashev(Math.max(1, state.powerWatts))
+
+    return {
+        ...state,
+        energySurplus: state.energySurplus - cost,
+        solidarity: nextSolidarity,
+        peakSolidarity: Math.max(state.peakSolidarity, nextSolidarity),
+        relations: clamp(state.relations + relationsShift, -100, 100),
+        expropriations: state.expropriations + 1,
+        owned: nextOwned,
+        dispatches: appendDispatch(
+            state.dispatches,
+            k,
+            `Expropriated 1× ${upgrade.name} into public stewardship.`,
+            'socialism'
+        )
+    }
+}
+
+export const canPrivatizeUpgrade = (state: GameState, upgradeId: string): boolean => {
+    if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) return false
+
+    const upgrade = getUpgradeById(upgradeId)
+
+    if (!upgrade || upgrade.alignment !== 'socialism') return false
+
+    return (state.owned[upgradeId] ?? 0) > 0
+}
+
+export const privatizeUpgrade = (state: GameState, upgradeId: string): GameState => {
+    const upgrade = getUpgradeById(upgradeId)
+
+    if (!upgrade || !canPrivatizeUpgrade(state, upgradeId)) return state
+
+    const count = state.owned[upgradeId] ?? 0
+    const refund = getPrivatizeRefund(upgrade)
+    const nextOwned = { ...state.owned }
+
+    if (count <= 1) delete nextOwned[upgradeId]
+    else nextOwned[upgradeId] = count - 1
+
+    const relationsShift = Math.max(2, Math.round(Math.abs(upgrade.relationsDelta) * 0.5))
+    const k = powerToKardashev(Math.max(1, state.powerWatts))
+
+    return {
+        ...state,
+        energySurplus: state.energySurplus + refund,
+        totalSurplusEarned: state.totalSurplusEarned + refund,
+        solidarity: Math.max(0, state.solidarity - 3),
+        relations: clamp(state.relations - relationsShift, -100, 100),
+        privatizations: state.privatizations + 1,
+        owned: nextOwned,
+        dispatches: appendDispatch(
+            state.dispatches,
+            k,
+            `Privatized 1× ${upgrade.name} for +${formatSurplus(refund)} ES immediate surplus.`,
+            'barbarism'
+        )
+    }
+}
+
 export const triggerGeneralStrike = (state: GameState): GameState => {
-    if (state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0) return state
-    if (state.ending && !state.endingDismissed) return state
+    if (state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0 || state.overdriveRemainingSec > 0) return state
+    if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) return state
 
     const k = powerToKardashev(state.powerWatts)
+    const nextSolidarity = state.solidarity + 6
 
     return {
         ...state,
         strikeRemainingSec: STRIKE_DURATION_SEC,
         strikeCooldownSec: STRIKE_COOLDOWN_SEC,
         relations: clamp(state.relations + 4, -100, 100),
-        solidarity: state.solidarity + 6,
+        solidarity: nextSolidarity,
+        peakSolidarity: Math.max(state.peakSolidarity, nextSolidarity),
         dispatches: appendDispatch(
             state.dispatches,
             k,
             'General Strike declared: Capital extraction halted across all orbital relays.',
             'socialism'
+        )
+    }
+}
+
+export const triggerOverdrive = (state: GameState): GameState => {
+    if (state.overdriveRemainingSec > 0 || state.overdriveCooldownSec > 0 || state.strikeRemainingSec > 0) return state
+    if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) return state
+
+    const k = powerToKardashev(state.powerWatts)
+
+    return {
+        ...state,
+        overdriveRemainingSec: OVERDRIVE_DURATION_SEC,
+        overdriveCooldownSec: OVERDRIVE_COOLDOWN_SEC,
+        relations: clamp(state.relations - 4, -100, 100),
+        solidarity: Math.max(0, state.solidarity - 4),
+        dispatches: appendDispatch(
+            state.dispatches,
+            k,
+            'Deregulation Overdrive engaged: Output surges while biosphere & solidarity absorb the shock.',
+            'barbarism'
         )
     }
 }
@@ -345,7 +521,9 @@ export const resolveCrisis = (state: GameState, choiceIndex: number): GameState 
         ...state,
         relations: nextRelations,
         stability: nextStability,
+        lowestStability: Math.min(state.lowestStability, nextStability),
         solidarity: nextSolidarity,
+        peakSolidarity: Math.max(state.peakSolidarity, nextSolidarity),
         energySurplus: state.energySurplus + choice.surplusBonus,
         totalSurplusEarned: state.totalSurplusEarned + choice.surplusBonus,
         powerMultiplier: Math.max(0.5, state.powerMultiplier + choice.powerMultiplierDelta),
@@ -374,7 +552,7 @@ export const ascendStage = (state: GameState): GameState => {
     const dispatches = appendDispatch(
         state.dispatches,
         stats.kardashev,
-        `Ascension achieved: ${STAGES[state.activeStage].nextProjectName} — Camera locked onto ${targetStage.name}.`,
+        `${STAGES[state.activeStage].nextProjectName} complete. Entering ${targetStage.name} orbit.`,
         'neutral'
     )
 
@@ -464,6 +642,8 @@ export const tickGame = (state: GameState, dtSec: number): GameState => {
     const nextElapsed = state.elapsedSec + dt
     const nextStrikeRem = Math.max(0, state.strikeRemainingSec - dt)
     const nextStrikeCd = Math.max(0, state.strikeCooldownSec - dt)
+    const nextOverdriveRem = Math.max(0, state.overdriveRemainingSec - dt)
+    const nextOverdriveCd = Math.max(0, state.overdriveCooldownSec - dt)
 
     const nextK = powerToKardashev(Math.max(1, nextPowerWatts))
 
@@ -503,10 +683,14 @@ export const tickGame = (state: GameState, dtSec: number): GameState => {
         energySurplus: nextSurplus,
         totalSurplusEarned: state.totalSurplusEarned + gainedSurplus,
         solidarity: nextSolidarity,
+        peakSolidarity: Math.max(state.peakSolidarity, nextSolidarity),
         stability: nextStability,
+        lowestStability: Math.min(state.lowestStability, nextStability),
         elapsedSec: nextElapsed,
         strikeRemainingSec: nextStrikeRem,
         strikeCooldownSec: nextStrikeCd,
+        overdriveRemainingSec: nextOverdriveRem,
+        overdriveCooldownSec: nextOverdriveCd,
         activeCrisisId,
         history,
         lastHistorySampleSec
@@ -550,6 +734,80 @@ export const formatDuration = (seconds: number): string => {
     const secs = total % 60
 
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+export const formatEta = (seconds: number): string => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '00:00'
+    if (seconds >= 3600) {
+        const hrs = Math.floor(seconds / 3600)
+        const mins = Math.floor((seconds % 3600) / 60)
+
+        return `${hrs}h ${String(mins).padStart(2, '0')}m`
+    }
+
+    return formatDuration(seconds)
+}
+
+export const recordEndingInArchive = (
+    archive: EndingArchive,
+    endingId: EndingId,
+    elapsedSec: number,
+    finalK: number,
+    nowMs = Date.now()
+): EndingArchive => {
+    const existing = archive[endingId]
+    const safeElapsed = Math.max(0, Math.round(elapsedSec))
+
+    return {
+        ...archive,
+        [endingId]: {
+            id: endingId,
+            unlockedAt: existing?.unlockedAt ?? nowMs,
+            bestElapsedSec: existing ? Math.min(existing.bestElapsedSec, safeElapsed) : safeElapsed,
+            finalK: existing ? Math.max(existing.finalK, finalK) : finalK,
+            runs: (existing?.runs ?? 0) + 1
+        }
+    }
+}
+
+export const serializeArchive = (archive: EndingArchive): string => JSON.stringify(archive)
+
+export const deserializeArchive = (raw: string | null): EndingArchive => {
+    if (!raw) return {}
+
+    try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>
+
+        if (!parsed || typeof parsed !== 'object') return {}
+
+        const validIds = Object.keys(ENDINGS) as Array<EndingId>
+        const result: EndingArchive = {}
+
+        for (const id of validIds) {
+            const entry = parsed[id] as Partial<EndingArchive[EndingId]> | undefined
+
+            if (
+                entry &&
+                typeof entry === 'object' &&
+                typeof entry.unlockedAt === 'number' &&
+                typeof entry.bestElapsedSec === 'number' &&
+                typeof entry.finalK === 'number'
+            ) {
+                result[id] = {
+                    id,
+                    unlockedAt: entry.unlockedAt,
+                    bestElapsedSec: Math.max(0, entry.bestElapsedSec),
+                    finalK: entry.finalK,
+                    runs: typeof entry.runs === 'number' && entry.runs > 0 ? Math.floor(entry.runs) : 1
+                }
+            }
+        }
+
+        return result
+    }
+    catch {
+        return {}
+    }
 }
 
 export const serializeState = (state: GameState): string => JSON.stringify(state)

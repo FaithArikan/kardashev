@@ -45,7 +45,7 @@ const Studio: FC = (): ReactNode => {
     <Layout>
       <Seo
         title='Studio'
-        description='Ozymandias Studio — Visit ozymandias.games'
+        description='Ozymandias Studio, ozymandias.games'
       />
 
       <section

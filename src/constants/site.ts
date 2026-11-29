@@ -3,9 +3,9 @@ import { getOrigin } from '@/lib/window'
 
 export const siteConfig: SiteConfig = {
 name: "OZYMANDIAS",
-description: "Ozymandias Studio — Solo indie game developer crafting atmospheric and experimental games in the digital desert.",
+description: "Ozymandias Studio. Solo indie game studio building dark, atmospheric games.",
 url: getOrigin(),
-ogImage: '/images/ozymandias-little.png',
+ogImage: '/images/og-kardashev.png',
 email: 'contact@ozymandias.games',
 city: "Bursa",
 coordinates: "40.1885° N, 29.0610° E",

@@ -255,6 +255,8 @@ export const CAMERA_KEYS: Array<keyof CameraParams> = [
 ]
 
 export const viewForPath = (path: string): ViewKey => {
+if (process.env.NEXT_PUBLIC_ITCH_BUILD === '1') return 'play'
+
 const clean = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
 
 if (clean === '/') return 'home'

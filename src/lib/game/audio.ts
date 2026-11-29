@@ -7,6 +7,7 @@ export interface GameAudio {
     playPurchase: (alignment: Alignment) => void
     playAscend: () => void
     playStrike: () => void
+    playOverdrive: () => void
     playCrisis: () => void
     dispose: () => void
 }
@@ -103,6 +104,11 @@ export const createGameAudio = (): GameAudio => {
         playStrike: () => {
             playTone(146.83, 0.45, 0.055, 'triangle')
             playTone(220.0, 0.5, 0.045, 'sine', 0.08)
+        },
+        playOverdrive: () => {
+            playTone(110.0, 0.35, 0.05, 'sawtooth')
+            playTone(164.81, 0.42, 0.04, 'triangle', 0.06)
+            playTone(233.08, 0.32, 0.028, 'sawtooth', 0.12)
         },
         playCrisis: () => {
             playTone(164.81, 0.4, 0.04, 'sine')

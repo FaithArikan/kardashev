@@ -14,6 +14,7 @@ export type FallEdge = 'top' | 'bottom'
 export type TransitionPhase = 'idle' | 'leaving' | 'entering'
 
 export interface UniverseFrame {
+view: ViewKey
 params: CameraParams
 reveal: number
 boost: number
@@ -88,6 +89,7 @@ const scratchFrom = createParams()
 const scratchTo = createParams()
 
 const frame: UniverseFrame = {
+view: 'home',
 params: createParams(),
 reveal: 0,
 boost: 0,
@@ -297,6 +299,7 @@ frame.scrollY = scrollY
 frame.holeX = (frame.params.shiftX + 1) * 0.5 * width
 frame.holeY = (1 - frame.params.shiftY) * 0.5 * height
 frame.fallEdge = target.shiftY >= 0 ? 'top' : 'bottom'
+frame.view = state.view
 frame.phase = state.phase
 frame.reducedMotion = state.reducedMotion
 frame.compact = width < 768
@@ -411,6 +414,7 @@ frame.params[key] = key === 'distance' ? Math.exp(springs.distance.x) : springs[
 frame.holeX = (frame.params.shiftX + 1) * 0.5 * frame.width
 frame.holeY = (1 - frame.params.shiftY) * 0.5 * frame.height
 frame.fallEdge = target.shiftY >= 0 ? 'top' : 'bottom'
+frame.view = state.view
 
 revealSpring.x = 0
 revealSpring.v = 0
@@ -421,9 +425,12 @@ refreshLayout()
 }
 
 export const beginLeave = (path: string): void => {
-state.view = viewForPath(path)
+const prevView = state.view
+const nextView = viewForPath(path)
+
+state.view = nextView
 state.phase = 'leaving'
-state.revealTarget = 0
+state.revealTarget = nextView === 'play' || prevView === 'play' ? 1 : 0
 state.revealOmega = state.reducedMotion ? 10 : 7
 state.boostTarget = 0
 state.tiltTarget = 0

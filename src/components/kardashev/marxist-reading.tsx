@@ -29,7 +29,7 @@ export const MarxistReading: FC<MarxistReadingProps> = ({
             Kardashev Scale: A Marxist Reading
           </h2>
           <p className='mt-4 max-w-[58ch] text-base leading-relaxed text-muted-foreground'>
-            The Kardashev scale only measures how many Watts a civilization consumes—it says nothing about <span className='text-foreground'>who controls</span> that energy or <span className='text-foreground'>whom it serves</span>. At Type 0.73, the decisive question is not physics, but property relations.
+            The Kardashev scale only measures how many Watts a civilization burns. It says nothing about <span className='text-foreground'>who controls</span> that energy or <span className='text-foreground'>whom it serves</span>. At Type 0.73, the bottleneck is property relations, not physics.
           </p>
         </div>
 
@@ -43,7 +43,7 @@ export const MarxistReading: FC<MarxistReadingProps> = ({
             </p>
           </div>
           <p className='mt-4 text-sm leading-relaxed text-muted-foreground'>
-            The ecological and nuclear crises at Type 0.7 (the Great Filter) will either end in collective ruin or force humanity to socialize energy and production—otherwise capitalism exports class rule into the stars.
+            The ecological and nuclear crises at Type 0.7 (the Great Filter) will either end in collective ruin or force humanity to socialize energy and production. Otherwise capitalism carries class rule into orbit.
           </p>
         </blockquote>
       </div>

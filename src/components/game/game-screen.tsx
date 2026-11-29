@@ -1,9 +1,10 @@
 import type { FC, ReactNode } from 'react'
-import type { Alignment, GameState, StageId } from '@/lib/game/types'
+import type { Alignment, EndingArchive, EndingId, GameState, StageId } from '@/lib/game/types'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown, Award, X } from 'lucide-react'
+import { assetUrl, cn } from '@/lib/utils'
+import { isAllowedHost } from '@/lib/game/host-guard'
 import { UmbraLink } from '@/components/generals/umbra-link'
 import { setBoost, setCameraOverride, subscribeFrame } from '@/lib/universe/store'
 import {
@@ -13,30 +14,57 @@ import {
     triggerGameClickPulse
 } from '@/lib/universe/game-bridge'
 import { CRISES, ENDINGS, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
-import { kardashevToPower } from '@/lib/kardashev'
 import {
+    ARCHIVE_STORAGE_KEY,
     ascendStage,
     buyUpgrade,
     canBuyUpgrade,
+    canExpropriateUpgrade,
+    canPrivatizeUpgrade,
     clickCelestial,
     createInitialState,
+    deserializeArchive,
     deserializeState,
     dismissEnding,
+    expropriateUpgrade,
     formatDuration,
+    formatEta,
     formatPower,
     formatSurplus,
     getDerivedStats,
+    getExpropriateCost,
+    getPrivatizeRefund,
     getUpgradeCost,
+    OVERDRIVE_COOLDOWN_SEC,
+    OVERDRIVE_DURATION_SEC,
+    privatizeUpgrade,
+    recordEndingInArchive,
     resolveCrisis,
+    serializeArchive,
     serializeState,
     setViewedStage,
     STORAGE_KEY,
     STRIKE_COOLDOWN_SEC,
     STRIKE_DURATION_SEC,
     tickGame,
-    triggerGeneralStrike
+    triggerGeneralStrike,
+    triggerOverdrive
 } from '@/lib/game/engine'
 import { createGameAudio, type GameAudio } from '@/lib/game/audio'
+
+const ENDING_ORDER: Array<EndingId> = [
+    'universal-commons',
+    'singularity-of-capital',
+    'unfinished-dialectic',
+    'great-filter-collapse'
+]
+
+const ENDING_HINTS: Record<EndingId, string> = {
+    'universal-commons': 'Reach Type III (K ≥ 3.00) with Relations ≥ +25.',
+    'singularity-of-capital': 'Reach Type III (K ≥ 3.00) with Relations ≤ −25.',
+    'unfinished-dialectic': 'Reach Type III (K ≥ 3.00) with Relations between −24 and +24.',
+    'great-filter-collapse': 'Allow Biosphere Stability to reach 0% before overcoming the Great Filter.'
+}
 
 interface ClickPulseText {
     id: number
@@ -54,9 +82,11 @@ export const GameScreen: FC = (): ReactNode => {
     const [muted, setMuted] = useState(false)
     const [confirmReset, setConfirmReset] = useState(false)
     const [historyOpen, setHistoryOpen] = useState(false)
-    const [isLocalhost, setIsLocalhost] = useState(false)
-    const [debugOpen, setDebugOpen] = useState(true)
+    const [archiveOpen, setArchiveOpen] = useState(false)
+    const [archive, setArchive] = useState<EndingArchive>({})
     const [pulses, setPulses] = useState<Array<ClickPulseText>>([])
+    const [purchasedFlash, setPurchasedFlash] = useState<Record<string, number>>({})
+    const [newUpgradeIds, setNewUpgradeIds] = useState<Record<string, boolean>>({})
 
     const stateRef = useRef<GameState>(state)
     const audioRef = useRef<GameAudio | null>(null)
@@ -65,6 +95,8 @@ export const GameScreen: FC = (): ReactNode => {
     const lastSaveMsRef = useRef(0)
     const prevTimeRef = useRef(0)
     const prevCrisisRef = useRef<string | null>(null)
+    const recordedEndingRef = useRef<EndingId | null>(null)
+    const seenUpgradeIdsRef = useRef<Set<string> | null>(null)
 
     const commitState = useCallback((next: GameState, saveImmediately = false): void => {
         stateRef.current = next
@@ -80,10 +112,13 @@ export const GameScreen: FC = (): ReactNode => {
         }
     }, [])
 
-    // Load saved progress & activate 3D celestial universe
     useEffect(() => {
+        if (!isAllowedHost()) return
+
         const audio = createGameAudio()
         audioRef.current = audio
+
+        let initialStage = stateRef.current.viewedStage
 
         try {
             const saved = deserializeState(window.localStorage.getItem(STORAGE_KEY))
@@ -91,15 +126,17 @@ export const GameScreen: FC = (): ReactNode => {
             if (saved) {
                 stateRef.current = saved
                 setState(saved)
+                initialStage = saved.viewedStage
+                recordedEndingRef.current = saved.ending
             }
+
+            setArchive(deserializeArchive(window.localStorage.getItem(ARCHIVE_STORAGE_KEY)))
         }
         catch {
             // Ignore storage access errors
         }
 
-        setGameBridgeActive(true)
-        const host = window.location.hostname
-        setIsLocalhost(host === 'localhost' || host === '127.0.0.1' || host === '[::1]')
+        setGameBridgeState({ active: true, viewedStage: initialStage })
 
         return () => {
             setGameBridgeActive(false)
@@ -117,7 +154,6 @@ export const GameScreen: FC = (): ReactNode => {
         setCameraOverride('play', { distance: spec.cameraDistance })
     }, [state.viewedStage])
 
-    // Play restrained cue when a new dialectical crisis appears
     useEffect(() => {
         if (state.activeCrisisId && state.activeCrisisId !== prevCrisisRef.current) {
             audioRef.current?.playCrisis()
@@ -137,15 +173,16 @@ export const GameScreen: FC = (): ReactNode => {
         audioRef.current?.playClick(result.state.viewedStage, result.state.relations)
 
         const id = ++pulseIdRef.current
+        const jitterX = (Math.random() - 0.5) * 18
         const rentNote = result.siphonedByCapital >= 0.5
             ? `−${formatSurplus(result.siphonedByCapital)} rent`
             : null
 
         setPulses(prev => [
-            ...prev.slice(-7),
+            ...prev.slice(-11),
             {
                 id,
-                x: clientX,
+                x: clientX + jitterX,
                 y: clientY,
                 amount: `+${formatSurplus(result.gainedSurplus)}`,
                 rentNote
@@ -154,7 +191,7 @@ export const GameScreen: FC = (): ReactNode => {
 
         window.setTimeout(() => {
             setPulses(prev => prev.filter(p => p.id !== id))
-        }, 900)
+        }, 860)
     }, [commitState])
 
     // Register 3D raycast click handler
@@ -234,6 +271,91 @@ export const GameScreen: FC = (): ReactNode => {
 
     const endingDef = state.ending && !state.endingDismissed ? ENDINGS[state.ending] : null
 
+    // Live browser tab title: always shows Socialism or Barbarism + live K & (!) alert
+    useEffect(() => {
+        if (typeof document === 'undefined') return
+
+        const alertPrefix = activeCrisis !== null || stats.canAscend ? '(!) ' : ''
+        document.title = `${alertPrefix}K ${stats.kardashev.toFixed(3)} · Socialism or Barbarism`
+    }, [stats.kardashev, stats.canAscend, activeCrisis])
+
+    useEffect(() => {
+        return () => {
+            if (typeof document !== 'undefined') {
+                document.title = 'Socialism or Barbarism'
+            }
+        }
+    }, [])
+
+    // Record newly reached endings into persistent archive
+    useEffect(() => {
+        if (!state.ending) {
+            recordedEndingRef.current = null
+
+            return
+        }
+
+        if (recordedEndingRef.current === state.ending) return
+
+        recordedEndingRef.current = state.ending
+        setArchive(prev => {
+            const next = recordEndingInArchive(prev, state.ending as EndingId, state.elapsedSec, stats.kardashev)
+
+            try {
+                window.localStorage.setItem(ARCHIVE_STORAGE_KEY, serializeArchive(next))
+            }
+            catch {
+                // Ignore storage quota errors
+            }
+
+            return next
+        })
+    }, [state.ending, state.elapsedSec, stats.kardashev])
+
+    // Detect newly unlocked era upgrades and briefly mark them as NEW
+    useEffect(() => {
+        const unlockedIds = UPGRADES
+            .filter(u =>
+                state.unlockedStages.includes(u.stage) &&
+                (u.minK === undefined || stats.kardashev >= u.minK || (state.owned[u.id] ?? 0) > 0)
+            )
+            .map(u => u.id)
+
+        if (seenUpgradeIdsRef.current === null) {
+            seenUpgradeIdsRef.current = new Set(unlockedIds)
+
+            return
+        }
+
+        const freshIds = unlockedIds.filter(id => !seenUpgradeIdsRef.current?.has(id))
+
+        if (freshIds.length === 0) return
+
+        for (const id of freshIds) {
+            seenUpgradeIdsRef.current.add(id)
+        }
+
+        setNewUpgradeIds(prev => {
+            const next = { ...prev }
+
+            for (const id of freshIds) next[id] = true
+
+            return next
+        })
+
+        const timer = window.setTimeout(() => {
+            setNewUpgradeIds(prev => {
+                const next = { ...prev }
+
+                for (const id of freshIds) delete next[id]
+
+                return next
+            })
+        }, 12000)
+
+        return () => window.clearTimeout(timer)
+    }, [state.unlockedStages, state.owned, stats.kardashev])
+
     const onBuy = (id: string, alignment: Alignment): void => {
         const next = buyUpgrade(stateRef.current, id)
 
@@ -241,6 +363,43 @@ export const GameScreen: FC = (): ReactNode => {
 
         commitState(next, true)
         audioRef.current?.playPurchase(alignment)
+
+        const stamp = Date.now()
+        setPurchasedFlash(prev => ({ ...prev, [id]: stamp }))
+        setNewUpgradeIds(prev => {
+            if (!prev[id]) return prev
+            const copy = { ...prev }
+            delete copy[id]
+
+            return copy
+        })
+        window.setTimeout(() => {
+            setPurchasedFlash(prev => {
+                if (prev[id] !== stamp) return prev
+                const copy = { ...prev }
+                delete copy[id]
+
+                return copy
+            })
+        }, 560)
+    }
+
+    const onExpropriate = (id: string): void => {
+        const next = expropriateUpgrade(stateRef.current, id)
+
+        if (next === stateRef.current) return
+
+        commitState(next, true)
+        audioRef.current?.playPurchase('socialism')
+    }
+
+    const onPrivatize = (id: string): void => {
+        const next = privatizeUpgrade(stateRef.current, id)
+
+        if (next === stateRef.current) return
+
+        commitState(next, true)
+        audioRef.current?.playPurchase('barbarism')
     }
 
     const onAscend = (): void => {
@@ -259,6 +418,15 @@ export const GameScreen: FC = (): ReactNode => {
 
         commitState(next, true)
         audioRef.current?.playStrike()
+    }
+
+    const onOverdrive = (): void => {
+        const next = triggerOverdrive(stateRef.current)
+
+        if (next === stateRef.current) return
+
+        commitState(next, true)
+        audioRef.current?.playOverdrive()
     }
 
     const onSelectStage = (id: StageId): void => {
@@ -296,52 +464,6 @@ export const GameScreen: FC = (): ReactNode => {
         audioRef.current?.setMuted(next)
     }
 
-    const debugJump = (stageId: StageId, targetK: number, surplus: number, solidarity: number): void => {
-        const cur = stateRef.current
-        const stageIdx = STAGE_ORDER.indexOf(stageId)
-        const unlockedStages = STAGE_ORDER.slice(0, stageIdx + 1)
-        const resolvedCrises = CRISES.filter(c => c.triggerK <= targetK).map(c => c.id)
-
-        const next: GameState = {
-            ...cur,
-            activeStage: stageId,
-            viewedStage: stageId,
-            unlockedStages,
-            powerWatts: kardashevToPower(targetK),
-            energySurplus: targetK === 0 ? 0 : Math.max(cur.energySurplus, surplus),
-            solidarity: targetK === 0 ? 0 : Math.max(cur.solidarity, solidarity),
-            filterCleared: stageId === 'sun' || stageId === 'blackhole',
-            activeCrisisId: null,
-            resolvedCrises,
-            ending: null,
-            endingDismissed: false
-        }
-
-        commitState(next, false)
-    }
-
-    const debugAddSurplus = (): void => {
-        const cur = stateRef.current
-        const stage = STAGES[cur.activeStage]
-        const bonus = Math.max(1000, stage.ascensionCost > 0 ? Math.ceil(stage.ascensionCost * 0.5) : 50000000000)
-
-        commitState({
-            ...cur,
-            energySurplus: cur.energySurplus + bonus,
-            totalSurplusEarned: cur.totalSurplusEarned + bonus
-        }, false)
-    }
-
-    const debugToggleStability = (): void => {
-        const cur = stateRef.current
-
-        commitState({
-            ...cur,
-            filterCleared: false,
-            stability: cur.stability <= 40 ? 100 : 30
-        }, false)
-    }
-
     const fullK = stats.kardashev.toFixed(6)
     const relationsPercent = ((state.relations + 100) / 200) * 100
     const isSocialist = state.relations >= 15
@@ -355,7 +477,7 @@ export const GameScreen: FC = (): ReactNode => {
                     <div
                         key={p.id}
                         style={{ left: p.x, top: p.y }}
-                        className='animate-in fade-out slide-out-to-top-8 duration-700 absolute -translate-x-1/2 -translate-y-full text-center'
+                        className='umbra-float-up absolute text-center'
                     >
                         <div className='mono-note text-xs font-medium text-flare drop-shadow-[0_0_8px_rgba(0,0,0,0.9)]'>
                             {p.amount}
@@ -370,11 +492,7 @@ export const GameScreen: FC = (): ReactNode => {
             </div>
 
             <div className='relative z-10 flex h-full w-full flex-col md:flex-row'>
-                {/* =========================================================
-                    LEFT / TOP OPEN 3D STAGE (62% Desktop · Top 44% Mobile)
-                   ========================================================= */}
                 <section className='relative flex h-[44svh] w-full flex-col justify-between px-5 pb-3 pt-16 md:h-full md:w-[62%] md:px-10 md:pb-7 md:pt-20'>
-                    {/* Top Telemetry + Stage Ribbon */}
                     <div className='pointer-events-none flex flex-col gap-3'>
                         {/* Celestial Stage Ribbon */}
                         <div
@@ -422,7 +540,12 @@ export const GameScreen: FC = (): ReactNode => {
 
                             <div className='flex flex-wrap items-center gap-x-5 gap-y-1 text-xs'>
                                 <div>
-                                    <span className='label-caps block text-[0.55rem] text-muted-foreground'>Output</span>
+                                    <InfoTip
+                                        label='Output'
+                                        tip='Civilization power (Watts). Raises your Kardashev Index (K) and unlocks eras & stages.'
+                                        align='left'
+                                        className='label-caps block text-[0.55rem] text-muted-foreground'
+                                    />
                                     <span className='mono-note text-foreground/90'>
                                         {formatPower(state.powerWatts)}
                                     </span>
@@ -431,7 +554,11 @@ export const GameScreen: FC = (): ReactNode => {
                                     </span>
                                 </div>
                                 <div>
-                                    <span className='label-caps block text-[0.55rem] text-muted-foreground'>Surplus</span>
+                                    <InfoTip
+                                        label='Surplus'
+                                        tip='Energy Surplus (ES). Currency spent to build structures and launch the next celestial stage.'
+                                        className='label-caps block text-[0.55rem] text-muted-foreground'
+                                    />
                                     <span className='mono-note text-flare'>
                                         {formatSurplus(state.energySurplus)}
                                     </span>
@@ -440,7 +567,11 @@ export const GameScreen: FC = (): ReactNode => {
                                     </span>
                                 </div>
                                 <div>
-                                    <span className='label-caps block text-[0.55rem] text-muted-foreground'>Solidarity</span>
+                                    <InfoTip
+                                        label='Solidarity'
+                                        tip='Collective organization. Multiplies Power, ES/s, and Clicks while Relations ≥ 0, and unlocks advanced Commons.'
+                                        className='label-caps block text-[0.55rem] text-muted-foreground'
+                                    />
                                     <span className='mono-note text-foreground/90'>
                                         {Math.floor(state.solidarity)}
                                     </span>
@@ -452,15 +583,35 @@ export const GameScreen: FC = (): ReactNode => {
                         </div>
                     </div>
 
+                    {/* First-click & first-build onboarding hints */}
+                    {state.clickCount === 0 && !activeCrisis && !endingDef && (
+                        <div className='pointer-events-none my-auto flex justify-center'>
+                            <span className='mono-note animate-pulse border border-flare/40 bg-void/70 px-3.5 py-1.5 text-[0.66rem] tracking-wider text-flare backdrop-blur-sm'>
+                                Click {viewedStageDef.name} · {viewedStageDef.clickVerb}
+                            </span>
+                        </div>
+                    )}
+                    {state.clickCount > 0 && Object.keys(state.owned).length === 0 && state.energySurplus >= 15 && !activeCrisis && !endingDef && (
+                        <div className='pointer-events-none my-auto flex justify-center'>
+                            <span className='mono-note border border-flare/40 bg-void/70 px-3.5 py-1.5 text-[0.64rem] tracking-wider text-flare backdrop-blur-sm'>
+                                Spend Surplus (ES) to build your first system →
+                            </span>
+                        </div>
+                    )}
+
                     {/* Bottom-Left Gauges & Historical Dispatch */}
                     <div className='pointer-events-none space-y-2.5'>
                         <div className='grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2'>
                             {/* Relations of Production Gauge */}
                             <div className='border border-border/60 bg-void/65 px-3.5 py-2.5 backdrop-blur-sm'>
                                 <div className='flex items-baseline justify-between gap-2'>
-                                    <span className='label-caps text-[0.56rem] text-muted-foreground'>
-                                        Relations
-                                    </span>
+                                    <InfoTip
+                                        label='Relations'
+                                        tip='Production relations (−100 Barbarism ↔ +100 Socialism). Shapes drag, multipliers, and your Type III ending.'
+                                        align='left'
+                                        position='top'
+                                        className='label-caps text-[0.56rem] text-muted-foreground'
+                                    />
                                     <span
                                         className={cn(
                                             'mono-note text-[0.65rem]',
@@ -482,51 +633,180 @@ export const GameScreen: FC = (): ReactNode => {
                                 </div>
                                 <div className='mt-1 flex justify-between font-mono text-[0.55rem] text-muted-foreground'>
                                     <span>Barbarism</span>
+                                    {stats.classFrictionRate > 0 && (
+                                        <InfoTip
+                                            label={`Class Friction: −${Math.round(stats.classFrictionRate * 100)}% ES/s`}
+                                            tip='Mixing Commons and Capital structures (2+ each) creates institutional drag and biosphere drain. Commit to one path or call a General Strike.'
+                                            position='top'
+                                            className='text-ember/90'
+                                        />
+                                    )}
                                     <span>Socialism</span>
                                 </div>
                             </div>
 
-                            {/* Biosphere / Filter Stability Gauge */}
-                            <div className='border border-border/60 bg-void/65 px-3.5 py-2.5 backdrop-blur-sm'>
-                                <div className='flex items-baseline justify-between gap-2'>
-                                    <span className='label-caps text-[0.56rem] text-muted-foreground'>
-                                        {state.filterCleared ? 'Great Filter Overcome' : 'Biosphere Stability'}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            'mono-note text-[0.65rem]',
-                                            state.filterCleared
-                                                ? 'text-flare'
-                                                : state.stability < 30
-                                                    ? 'text-ember animate-pulse'
-                                                    : 'text-foreground/85'
-                                        )}
-                                    >
-                                        {state.filterCleared ? 'Secured' : `${state.stability.toFixed(1)}%`}
-                                    </span>
-                                </div>
-                                <div className='mt-2 h-1 w-full bg-foreground/10'>
-                                    <div
-                                        style={{ width: `${state.filterCleared ? 100 : state.stability}%` }}
-                                        className={cn(
-                                            'h-full transition-all duration-300',
-                                            state.filterCleared
-                                                ? 'bg-flare'
-                                                : state.stability < 30
-                                                    ? 'bg-ember'
-                                                    : 'bg-foreground/75'
-                                        )}
-                                    />
-                                </div>
-                                <div className='mt-1 flex justify-between font-mono text-[0.55rem] text-muted-foreground'>
-                                    <span>
-                                        {stats.capitalRentRate > 0
-                                            ? `Capital Rent: ${Math.round(stats.capitalRentRate * 100)}%`
-                                            : 'No Rent Siphon'}
-                                    </span>
-                                    <span>{formatDuration(state.elapsedSec)}</span>
-                                </div>
-                            </div>
+                            {/* Biosphere / Late-Game Cosmic Tension Gauge */}
+                            {(() => {
+                                const isLateStage = state.activeStage === 'sun' || state.activeStage === 'blackhole'
+                                const isLateSocialism = isLateStage && state.relations >= 15
+                                const isLateBarbarism = isLateStage && state.relations < -15
+                                const coordPct = isLateSocialism && stats.coordinationTargetSolidarity > 0
+                                    ? Math.min(100, Math.round((state.solidarity / stats.coordinationTargetSolidarity) * 100))
+                                    : 100
+                                const overstretchPct = Math.round(stats.imperialOverstretchRate * 100)
+
+                                return (
+                                    <div className='border border-border/60 bg-void/65 px-3.5 py-2.5 backdrop-blur-sm'>
+                                        <div className='flex items-baseline justify-between gap-2'>
+                                            {isLateSocialism ? (
+                                                <InfoTip
+                                                    label='Galactic Coordination'
+                                                    tip={`Across light-years, coordinating stellar commons requires ${stats.coordinationTargetSolidarity} Solidarity. Below target, Relativistic Lag slows ES/s (halted by General Strike).`}
+                                                    align='left'
+                                                    position='top'
+                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                />
+                                            ) : isLateBarbarism ? (
+                                                <InfoTip
+                                                    label='Imperial Overstretch'
+                                                    tip='Ruling stellar monopolies causes up to 22% ES/s bureaucratic & rebellion drag. Suppress it with Market Overdrive or halt it with General Strike.'
+                                                    align='left'
+                                                    position='top'
+                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                />
+                                            ) : (
+                                                <InfoTip
+                                                    label={state.filterCleared ? 'Great Filter Overcome' : 'Biosphere Stability'}
+                                                    tip='Planetary survival during the Great Filter (Earth → Mars). Reaching 0% ends the run in collapse. Permanently secured at the Sun or via Martian Councils (R ≥ +20).'
+                                                    align='left'
+                                                    position='top'
+                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                />
+                                            )}
+
+                                            <div className='flex items-baseline gap-1.5'>
+                                                <span
+                                                    className={cn(
+                                                        'mono-note text-[0.65rem]',
+                                                        isLateSocialism
+                                                            ? stats.coordinationLagRate > 0 ? 'text-ember' : 'text-flare'
+                                                            : isLateBarbarism
+                                                                ? overstretchPct > 0 ? 'text-ember' : 'text-flare'
+                                                                : state.filterCleared
+                                                                    ? 'text-flare'
+                                                                    : state.stability < 30
+                                                                        ? 'text-ember animate-pulse'
+                                                                        : 'text-foreground/85'
+                                                    )}
+                                                >
+                                                    {isLateSocialism
+                                                        ? stats.coordinationLagRate > 0 ? `${coordPct}% Sync` : 'Synced'
+                                                        : isLateBarbarism
+                                                            ? overstretchPct > 0 ? `−${overstretchPct}% ES/s` : 'Suppressed'
+                                                            : state.filterCleared
+                                                                ? 'Secured'
+                                                                : `${state.stability.toFixed(1)}%`}
+                                                </span>
+                                                {!isLateStage && !state.filterCleared && Math.abs(stats.stabilityPerSec) >= 0.0005 && (
+                                                    <span
+                                                        className={cn(
+                                                            'mono-note text-[0.58rem]',
+                                                            stats.stabilityPerSec > 0 ? 'text-flare/85' : 'text-ember'
+                                                        )}
+                                                    >
+                                                        {stats.stabilityPerSec > 0 ? '+' : '−'}
+                                                        {Math.abs(stats.stabilityPerSec).toFixed(2)}%/s
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className='mt-2 h-1 w-full bg-foreground/10'>
+                                            <div
+                                                style={{
+                                                    width: `${isLateSocialism
+                                                        ? coordPct
+                                                        : isLateBarbarism
+                                                            ? Math.max(8, 100 - overstretchPct * 4)
+                                                            : state.filterCleared
+                                                                ? 100
+                                                                : state.stability}%`
+                                                }}
+                                                className={cn(
+                                                    'h-full transition-all duration-300',
+                                                    isLateSocialism
+                                                        ? stats.coordinationLagRate > 0 ? 'bg-ember' : 'bg-flare'
+                                                        : isLateBarbarism
+                                                            ? overstretchPct > 0 ? 'bg-ember' : 'bg-flare'
+                                                            : state.filterCleared
+                                                                ? 'bg-flare'
+                                                                : state.stability < 30
+                                                                    ? 'bg-ember'
+                                                                    : 'bg-foreground/75'
+                                                )}
+                                            />
+                                        </div>
+                                        <div className='mt-1 flex justify-between gap-2 font-mono text-[0.55rem] text-muted-foreground'>
+                                            <span className='min-w-0'>
+                                                {stats.collapseEtaSec !== null ? (
+                                                    <InfoTip
+                                                        label={`Collapse in ${formatEta(stats.collapseEtaSec)}`}
+                                                        tip='Biosphere is draining. Build stabilizing structures, call a General Strike, or reach the Sun before 0%.'
+                                                        align='left'
+                                                        position='top'
+                                                        className='text-ember'
+                                                    />
+                                                ) : stats.coordinationLagRate > 0 ? (
+                                                    <InfoTip
+                                                        label={`Coord. Lag: −${Math.round(stats.coordinationLagRate * 100)}% ES/s`}
+                                                        tip={`Reach ${stats.coordinationTargetSolidarity} Solidarity (now ${Math.floor(state.solidarity)}) or call a General Strike to eliminate relativistic lag.`}
+                                                        align='left'
+                                                        position='top'
+                                                        className='text-ember'
+                                                    />
+                                                ) : stats.imperialOverstretchRate > 0 ? (
+                                                    <InfoTip
+                                                        label={`Overstretch: −${overstretchPct}% ES/s`}
+                                                        tip='Late-stage monopoly friction slows passive ES/s. Trigger Market Overdrive or General Strike to suppress it.'
+                                                        align='left'
+                                                        position='top'
+                                                        className='text-ember'
+                                                    />
+                                                ) : stats.capitalRentRate > 0 ? (
+                                                    <InfoTip
+                                                        label={`Capital Rent: −${Math.round(stats.capitalRentRate * 100)}% clicks`}
+                                                        tip='Below −15 Relations, capital siphons up to 38% of manual clicks. Call a General Strike to halt extraction.'
+                                                        align='left'
+                                                        position='top'
+                                                    />
+                                                ) : stats.capitalFlightRate > 0 ? (
+                                                    <InfoTip
+                                                        label={`Capital Flight: −${Math.round(stats.capitalFlightRate * 100)}% ES/s`}
+                                                        tip='During Socialist Transition (+15 to +74 Relations), capital resists and slows passive ES/s. Reach +75 Relations, clear the Filter, or call a General Strike.'
+                                                        align='left'
+                                                        position='top'
+                                                    />
+                                                ) : isLateSocialism ? (
+                                                    <InfoTip
+                                                        label='Relativistic Sync Active'
+                                                        tip={`Solidarity meets the ${stats.coordinationTargetSolidarity} sync threshold; no coordination drag.`}
+                                                        align='left'
+                                                        position='top'
+                                                        className='text-flare/85'
+                                                    />
+                                                ) : (
+                                                    <InfoTip
+                                                        label='No Capital Drag'
+                                                        tip='No active Rent, Capital Flight, or Overstretch penalty.'
+                                                        align='left'
+                                                        position='top'
+                                                    />
+                                                )}
+                                            </span>
+                                            <span className='shrink-0'>{formatDuration(state.elapsedSec)}</span>
+                                        </div>
+                                    </div>
+                                )
+                            })()}
                         </div>
 
                         {/* Historical Dispatch Ticker */}
@@ -580,9 +860,6 @@ export const GameScreen: FC = (): ReactNode => {
                     </div>
                 </section>
 
-                {/* =========================================================
-                    RIGHT / BOTTOM COMMAND RAIL (38% Desktop · 56% Mobile)
-                   ========================================================= */}
                 <aside
                     data-game-ui='true'
                     className='flex h-[56svh] w-full flex-col border-t border-border/70 bg-void/80 backdrop-blur-md md:h-full md:w-[38%] md:border-l md:border-t-0 md:pt-16'
@@ -618,7 +895,7 @@ export const GameScreen: FC = (): ReactNode => {
                                 className={cn(
                                     'mt-3 flex w-full items-center justify-between border px-3.5 py-2.5 text-left transition-all duration-300',
                                     stats.canAscend
-                                        ? 'border-flare bg-flare/15 text-flare hover:bg-flare/25'
+                                        ? 'animate-pulse border-flare bg-flare/15 text-flare hover:bg-flare/25'
                                         : 'cursor-not-allowed border-border/60 bg-void/50 text-muted-foreground'
                                 )}
                             >
@@ -637,43 +914,94 @@ export const GameScreen: FC = (): ReactNode => {
                             </button>
                         )}
 
-                        {/* Tactical Action: General Strike */}
-                        <div className='mt-3 flex items-center justify-between gap-3'>
-                            <button
-                                type='button'
-                                disabled={state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0}
-                                onClick={onStrike}
-                                className={cn(
-                                    'mono-note flex-1 border px-3 py-1.5 text-[0.66rem] transition-colors',
-                                    state.strikeRemainingSec > 0
-                                        ? 'border-flare bg-flare/20 text-flare'
-                                        : state.strikeCooldownSec > 0
-                                            ? 'cursor-not-allowed border-border/50 text-muted-foreground'
-                                            : 'border-border/80 text-foreground/85 hover:border-flare/60 hover:text-flare'
-                                )}
-                            >
-                                {state.strikeRemainingSec > 0
-                                    ? `General Strike Active (${Math.ceil(state.strikeRemainingSec)}s · 0% Rent)`
-                                    : state.strikeCooldownSec > 0
-                                        ? `Organize General Strike (${Math.ceil(state.strikeCooldownSec)}s)`
-                                        : `Call General Strike (${STRIKE_DURATION_SEC}s · +Solidarity, Halts Rent)`}
-                            </button>
-                        </div>
-                        {(state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0) && (
-                            <div className='mt-1.5 h-0.5 w-full bg-foreground/10'>
-                                <div
-                                    style={{
-                                        width: state.strikeRemainingSec > 0
-                                            ? `${(state.strikeRemainingSec / STRIKE_DURATION_SEC) * 100}%`
-                                            : `${((STRIKE_COOLDOWN_SEC - state.strikeCooldownSec) / STRIKE_COOLDOWN_SEC) * 100}%`
-                                    }}
+                        {/* Dialectical Tactical Actions: General Strike vs. Deregulation Overdrive */}
+                        <div className='mt-3 grid grid-cols-2 gap-2'>
+                            <div>
+                                <button
+                                    type='button'
+                                    disabled={state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0 || state.overdriveRemainingSec > 0}
+                                    onClick={onStrike}
+                                    title='Instant +4 Relations & +6 Solidarity. For 12s: +0.85 Sol/s, +0.14%/s Stability, and halts Capital Rent, Capital Flight & Class Friction.'
                                     className={cn(
-                                        'h-full transition-all duration-150',
-                                        state.strikeRemainingSec > 0 ? 'bg-flare' : 'bg-foreground/30'
+                                        'mono-note w-full border px-2.5 py-1.5 text-left text-[0.62rem] leading-snug transition-colors',
+                                        state.strikeRemainingSec > 0
+                                            ? 'border-flare bg-flare/20 text-flare'
+                                            : state.strikeCooldownSec > 0 || state.overdriveRemainingSec > 0
+                                                ? 'cursor-not-allowed border-border/50 text-muted-foreground'
+                                                : 'border-border/80 text-foreground/85 hover:border-flare/60 hover:text-flare'
                                     )}
-                                />
+                                >
+                                    <span className='block font-medium'>
+                                        {state.strikeRemainingSec > 0
+                                            ? `Strike Active (${Math.ceil(state.strikeRemainingSec)}s)`
+                                            : state.strikeCooldownSec > 0
+                                                ? `General Strike (${Math.ceil(state.strikeCooldownSec)}s)`
+                                                : 'General Strike'}
+                                    </span>
+                                    <span className='block text-[0.55rem] text-muted-foreground'>
+                                        {STRIKE_DURATION_SEC}s · +Sol, +Stab · Halts Rent/Flight/Friction
+                                    </span>
+                                </button>
+                                {(state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0) && (
+                                    <div className='mt-1 h-0.5 w-full bg-foreground/10'>
+                                        <div
+                                            style={{
+                                                width: state.strikeRemainingSec > 0
+                                                    ? `${(state.strikeRemainingSec / STRIKE_DURATION_SEC) * 100}%`
+                                                    : `${((STRIKE_COOLDOWN_SEC - state.strikeCooldownSec) / STRIKE_COOLDOWN_SEC) * 100}%`
+                                            }}
+                                            className={cn(
+                                                'h-full transition-all duration-150',
+                                                state.strikeRemainingSec > 0 ? 'bg-flare' : 'bg-foreground/30'
+                                            )}
+                                        />
+                                    </div>
+                                )}
                             </div>
-                        )}
+
+                            <div>
+                                <button
+                                    type='button'
+                                    disabled={state.overdriveRemainingSec > 0 || state.overdriveCooldownSec > 0 || state.strikeRemainingSec > 0}
+                                    onClick={onOverdrive}
+                                    title='Instant −4 Relations & −4 Solidarity. For 12s: +65% ES/s, +45% W/s, +35% Clicks, −0.22%/s Stability, −0.35 Sol/s.'
+                                    className={cn(
+                                        'mono-note w-full border px-2.5 py-1.5 text-left text-[0.62rem] leading-snug transition-colors',
+                                        state.overdriveRemainingSec > 0
+                                            ? 'border-ember bg-ember/20 text-ember'
+                                            : state.overdriveCooldownSec > 0 || state.strikeRemainingSec > 0
+                                                ? 'cursor-not-allowed border-border/50 text-muted-foreground'
+                                                : 'border-border/80 text-foreground/85 hover:border-ember/60 hover:text-ember'
+                                    )}
+                                >
+                                    <span className='block font-medium'>
+                                        {state.overdriveRemainingSec > 0
+                                            ? `Overdrive Active (${Math.ceil(state.overdriveRemainingSec)}s)`
+                                            : state.overdriveCooldownSec > 0
+                                                ? `Market Overdrive (${Math.ceil(state.overdriveCooldownSec)}s)`
+                                                : 'Market Overdrive'}
+                                    </span>
+                                    <span className='block text-[0.55rem] text-muted-foreground'>
+                                        {OVERDRIVE_DURATION_SEC}s · +65% ES, +45% W · −Stab, −Sol
+                                    </span>
+                                </button>
+                                {(state.overdriveRemainingSec > 0 || state.overdriveCooldownSec > 0) && (
+                                    <div className='mt-1 h-0.5 w-full bg-foreground/10'>
+                                        <div
+                                            style={{
+                                                width: state.overdriveRemainingSec > 0
+                                                    ? `${(state.overdriveRemainingSec / OVERDRIVE_DURATION_SEC) * 100}%`
+                                                    : `${((OVERDRIVE_COOLDOWN_SEC - state.overdriveCooldownSec) / OVERDRIVE_COOLDOWN_SEC) * 100}%`
+                                            }}
+                                            className={cn(
+                                                'h-full transition-all duration-150',
+                                                state.overdriveRemainingSec > 0 ? 'bg-ember' : 'bg-foreground/30'
+                                            )}
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
 
                     {/* Alignment Filter Tabs */}
@@ -711,73 +1039,142 @@ export const GameScreen: FC = (): ReactNode => {
                             const solidarityLocked = u.solidarityCost !== undefined && state.solidarity < u.solidarityCost
                             const isSoc = u.alignment === 'socialism'
                             const isBarb = u.alignment === 'barbarism'
+                            const isFlashing = Boolean(purchasedFlash[u.id])
+                            const isNewEraUnlock = Boolean(newUpgradeIds[u.id])
+
+                            const canExpr = isBarb && count > 0 && canExpropriateUpgrade(state, u.id)
+                            const canPriv = isSoc && count > 0 && canPrivatizeUpgrade(state, u.id)
+                            const exprCost = isBarb ? getExpropriateCost(u) : 0
+                            const privRefund = isSoc ? getPrivatizeRefund(u) : 0
 
                             return (
-                                <button
+                                <div
                                     key={u.id}
-                                    type='button'
-                                    disabled={!affordable}
-                                    onClick={() => onBuy(u.id, u.alignment)}
                                     className={cn(
-                                        'group flex w-full flex-col gap-1.5 py-3.5 text-left transition-opacity',
-                                        !affordable && 'opacity-55'
+                                        'relative overflow-hidden py-3.5',
+                                        isFlashing && 'umbra-purchase-flash',
+                                        isFlashing && (isBarb ? 'text-ember' : 'text-flare'),
+                                        isNewEraUnlock && 'bg-flare/[0.04]'
                                     )}
                                 >
-                                    <div className='flex items-baseline justify-between gap-2'>
-                                        <div className='flex items-baseline gap-2'>
+                                    <button
+                                        type='button'
+                                        disabled={!affordable}
+                                        onClick={() => onBuy(u.id, u.alignment)}
+                                        className={cn(
+                                            'group flex w-full flex-col gap-1.5 text-left transition-opacity',
+                                            !affordable && 'opacity-55'
+                                        )}
+                                    >
+                                        <div className='flex items-baseline justify-between gap-2'>
+                                            <div className='flex items-baseline gap-2'>
+                                                <span
+                                                    className={cn(
+                                                        'h-1.5 w-1.5 shrink-0 rounded-full',
+                                                        isSoc ? 'bg-flare' : isBarb ? 'bg-ember' : 'bg-foreground/50'
+                                                    )}
+                                                />
+                                                <span className='font-medium text-sm text-foreground group-hover:text-flare transition-colors'>
+                                                    {u.name}
+                                                </span>
+                                                {isNewEraUnlock && (
+                                                    <span className='label-caps border border-flare/60 bg-flare/15 px-1.5 py-0.5 text-[0.48rem] leading-none text-flare'>
+                                                        New
+                                                    </span>
+                                                )}
+                                                {count > 0 && (
+                                                    <span className='mono-note text-[0.62rem] text-muted-foreground'>
+                                                        ×{count}
+                                                    </span>
+                                                )}
+                                            </div>
                                             <span
                                                 className={cn(
-                                                    'h-1.5 w-1.5 shrink-0 rounded-full',
-                                                    isSoc ? 'bg-flare' : isBarb ? 'bg-ember' : 'bg-foreground/50'
+                                                    'mono-note shrink-0 text-xs',
+                                                    affordable ? 'text-flare' : 'text-muted-foreground'
                                                 )}
-                                            />
-                                            <span className='font-medium text-sm text-foreground group-hover:text-flare transition-colors'>
-                                                {u.name}
+                                            >
+                                                {formatSurplus(cost)} ES
                                             </span>
-                                            {count > 0 && (
-                                                <span className='mono-note text-[0.62rem] text-muted-foreground'>
-                                                    ×{count}
+                                        </div>
+
+                                        <p className='text-xs text-muted-foreground'>
+                                            {u.flavor}
+                                        </p>
+
+                                        <div className='flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.6rem]'>
+                                            <span className='text-foreground/80'>
+                                                +{formatPower(u.powerPerSec)}/s
+                                            </span>
+                                            <span className='text-foreground/70'>
+                                                +{formatSurplus(u.surplusPerSec)} ES/s
+                                            </span>
+                                            {u.clickSurplusBonus > 0 && (
+                                                <span className='text-foreground/65'>
+                                                    +{formatSurplus(u.clickSurplusBonus)}/click
+                                                </span>
+                                            )}
+                                            {u.solidarityPerSec !== 0 && (
+                                                <span className={u.solidarityPerSec > 0 ? 'text-flare/85' : 'text-ember/90'}>
+                                                    {u.solidarityPerSec > 0 ? '+' : '−'}
+                                                    {Math.abs(u.solidarityPerSec).toFixed(Math.abs(u.solidarityPerSec) < 0.1 ? 2 : 1)} Sol/s
+                                                </span>
+                                            )}
+                                            {u.relationsDelta !== 0 && (
+                                                <span className={u.relationsDelta > 0 ? 'text-flare' : 'text-ember'}>
+                                                    {u.relationsDelta > 0 ? `+${u.relationsDelta} Socialism` : `+${Math.abs(u.relationsDelta)} Barbarism`}
+                                                </span>
+                                            )}
+                                            {u.stabilityPerSec !== 0 && !state.filterCleared && (
+                                                <span className={u.stabilityPerSec > 0 ? 'text-flare/90' : 'text-ember'}>
+                                                    {u.stabilityPerSec > 0 ? '+' : '−'}
+                                                    {Math.abs(u.stabilityPerSec).toFixed(Math.abs(u.stabilityPerSec) < 0.01 ? 3 : 2)}%/s Stab
+                                                </span>
+                                            )}
+                                            {u.clearsFilterAtRelations !== undefined && !state.filterCleared && (
+                                                <span className='text-flare'>
+                                                    Clears Filter (R ≥ +{u.clearsFilterAtRelations})
+                                                </span>
+                                            )}
+                                            {u.solidarityCost !== undefined && (
+                                                <span className={solidarityLocked ? 'text-ember' : 'text-flare'}>
+                                                    Requires {u.solidarityCost} Solidarity (−{Math.round(u.solidarityCost * 0.25)})
                                                 </span>
                                             )}
                                         </div>
-                                        <span
-                                            className={cn(
-                                                'mono-note shrink-0 text-xs',
-                                                affordable ? 'text-flare' : 'text-muted-foreground'
+                                    </button>
+
+                                    {count > 0 && (isBarb || isSoc) && (
+                                        <div className='mt-2 flex items-center justify-end'>
+                                            {isBarb ? (
+                                                <button
+                                                    type='button'
+                                                    disabled={!canExpr}
+                                                    onClick={() => onExpropriate(u.id)}
+                                                    title='Dismantle 1 Capital unit into public stewardship: shifts Relations toward Socialism, adds +2 Solidarity, and reduces Class Friction.'
+                                                    className={cn(
+                                                        'mono-note border px-2 py-0.5 text-[0.56rem] transition-colors',
+                                                        canExpr
+                                                            ? 'border-flare/45 text-flare/90 hover:border-flare hover:bg-flare/10'
+                                                            : 'cursor-not-allowed border-border/40 text-muted-foreground/50'
+                                                    )}
+                                                >
+                                                    Expropriate 1× (−{formatSurplus(exprCost)} ES)
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type='button'
+                                                    disabled={!canPriv}
+                                                    onClick={() => onPrivatize(u.id)}
+                                                    title='Sell off 1 Commons unit for immediate ES: shifts Relations toward Barbarism, costs −3 Solidarity, and reduces Class Friction.'
+                                                    className='mono-note border border-ember/45 px-2 py-0.5 text-[0.56rem] text-ember/90 transition-colors hover:border-ember hover:bg-ember/10'
+                                                >
+                                                    Privatize 1× (+{formatSurplus(privRefund)} ES)
+                                                </button>
                                             )}
-                                        >
-                                            {formatSurplus(cost)} ES
-                                        </span>
-                                    </div>
-
-                                    <p className='text-xs text-muted-foreground'>
-                                        {u.flavor}
-                                    </p>
-
-                                    <div className='flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.6rem]'>
-                                        <span className='text-foreground/80'>
-                                            +{formatPower(u.powerPerSec)}/s
-                                        </span>
-                                        <span className='text-foreground/70'>
-                                            +{formatSurplus(u.surplusPerSec)} ES/s
-                                        </span>
-                                        {u.relationsDelta !== 0 && (
-                                            <span className={u.relationsDelta > 0 ? 'text-flare' : 'text-ember'}>
-                                                {u.relationsDelta > 0 ? `+${u.relationsDelta} Socialism` : `+${Math.abs(u.relationsDelta)} Barbarism`}
-                                            </span>
-                                        )}
-                                        {u.stabilityPerSec !== 0 && !state.filterCleared && (
-                                            <span className={u.stabilityPerSec > 0 ? 'text-flare/90' : 'text-ember'}>
-                                                {u.stabilityPerSec > 0 ? '+Stability' : '−Biosphere'}
-                                            </span>
-                                        )}
-                                        {u.solidarityCost !== undefined && (
-                                            <span className={solidarityLocked ? 'text-ember' : 'text-flare'}>
-                                                Requires {u.solidarityCost} Solidarity
-                                            </span>
-                                        )}
-                                    </div>
-                                </button>
+                                        </div>
+                                    )}
+                                </div>
                             )
                         })}
                         {nextEraK !== null && (
@@ -811,21 +1208,38 @@ export const GameScreen: FC = (): ReactNode => {
                                 <RotateCcw className='size-3.5' />
                                 <span>{confirmReset ? 'Confirm Reset?' : 'Reset Run'}</span>
                             </button>
+
+                            <button
+                                type='button'
+                                onClick={() => setArchiveOpen(true)}
+                                className='flex items-center gap-1.5 font-mono text-[0.65rem] hover:text-flare transition-colors'
+                            >
+                                <Award className='size-3.5' />
+                                <span>Endings {Object.keys(archive).length}/{ENDING_ORDER.length}</span>
+                            </button>
                         </div>
 
-                        <UmbraLink
-                            href='/'
-                            className='label-caps text-[0.6rem] text-muted-foreground hover:text-flare transition-colors'
-                        >
-                            Theory &amp; Chart ↗
-                        </UmbraLink>
+                        {process.env.NEXT_PUBLIC_ITCH_BUILD === '1' ? (
+                            <a
+                                href='https://ozymandias.games'
+                                target='_blank'
+                                rel='noreferrer'
+                                className='label-caps text-[0.6rem] text-muted-foreground hover:text-flare transition-colors'
+                            >
+                                ozymandias.games ↗
+                            </a>
+                        ) : (
+                            <UmbraLink
+                                href='/'
+                                className='label-caps text-[0.6rem] text-muted-foreground hover:text-flare transition-colors'
+                            >
+                                Theory &amp; Chart ↗
+                            </UmbraLink>
+                        )}
                     </div>
                 </aside>
             </div>
 
-            {/* =========================================================
-                DIALECTICAL CRISIS MODAL
-               ========================================================= */}
             {activeCrisis && !endingDef && (
                 <div
                     data-game-ui='true'
@@ -875,9 +1289,6 @@ export const GameScreen: FC = (): ReactNode => {
                 </div>
             )}
 
-            {/* =========================================================
-                ENDING SCREEN (4 ENDINGS)
-               ========================================================= */}
             {endingDef && (
                 <div
                     data-game-ui='true'
@@ -908,7 +1319,7 @@ export const GameScreen: FC = (): ReactNode => {
                         </p>
 
                         <img
-                            src={`/images/endings/${endingDef.id}.png`}
+                            src={assetUrl(`/images/endings/${endingDef.id}.png`)}
                             alt={endingDef.title}
                             className='mt-4 aspect-video w-full border border-border/60 object-cover'
                         />
@@ -921,88 +1332,238 @@ export const GameScreen: FC = (): ReactNode => {
                             {endingDef.quote}
                         </blockquote>
 
-                        {/* Recorded Trajectory Mini-Chart */}
                         <div className='mt-6 border border-border/60 bg-void/70 p-4'>
                             <div className='mb-2 flex items-center justify-between font-mono text-[0.62rem] text-muted-foreground'>
-                                <span>Recorded Kardashev Trajectory</span>
+                                <span>Kardashev Trajectory</span>
                                 <span>
                                     Final K = {stats.kardashev.toFixed(3)} · {formatDuration(state.elapsedSec)}
                                 </span>
                             </div>
-                            <EndingTrajectoryChart history={state.history} relations={state.relations} />
+                            <EndingTrajectoryChart
+                                history={state.history}
+                                relations={state.relations}
+                                finalK={stats.kardashev}
+                                elapsedSec={state.elapsedSec}
+                            />
                         </div>
 
-                        <div className='mt-6 flex flex-wrap items-center gap-3'>
-                            <button
-                                type='button'
-                                onClick={() => commitState(createInitialState(), true)}
-                                className='label-caps border border-flare bg-flare/15 px-5 py-2.5 text-[0.65rem] text-flare transition-colors hover:bg-flare/25'
-                            >
-                                Begin New History
-                            </button>
+                        {/* Run Breakdown */}
+                        <div className='mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3'>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Total Clicks</span>
+                                <span className='mono-note text-xs text-foreground'>{state.clickCount.toLocaleString('en-US')}</span>
+                            </div>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Structures Active</span>
+                                <span className='mono-note text-xs text-foreground'>
+                                    {Object.values(state.owned).reduce((sum, n) => sum + n, 0).toLocaleString('en-US')}
+                                </span>
+                            </div>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Capital Rent Siphoned</span>
+                                <span className={cn('mono-note text-xs', state.totalRentSiphoned > 0 ? 'text-ember' : 'text-foreground/75')}>
+                                    {formatSurplus(state.totalRentSiphoned)} ES
+                                </span>
+                            </div>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Peak Solidarity</span>
+                                <span className='mono-note text-xs text-flare'>{Math.floor(state.peakSolidarity).toLocaleString('en-US')}</span>
+                            </div>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Lowest Biosphere</span>
+                                <span className={cn('mono-note text-xs', state.lowestStability < 30 ? 'text-ember' : 'text-foreground')}>
+                                    {state.lowestStability.toFixed(1)}%
+                                </span>
+                            </div>
+                            <div className='border border-border/50 bg-void/60 px-3 py-2'>
+                                <span className='label-caps block text-[0.52rem] text-muted-foreground'>Property Shifts</span>
+                                <span className='mono-note text-xs text-foreground'>
+                                    {state.expropriations} Expr · {state.privatizations} Priv
+                                </span>
+                            </div>
+                        </div>
 
-                            {endingDef.id !== 'great-filter-collapse' && (
+                        <div className='mt-6 flex flex-wrap items-center justify-between gap-3'>
+                            <div className='flex flex-wrap items-center gap-3'>
                                 <button
                                     type='button'
-                                    onClick={() => commitState(dismissEnding(stateRef.current), true)}
-                                    className='label-caps border border-border px-5 py-2.5 text-[0.65rem] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground'
+                                    onClick={() => commitState(createInitialState(), true)}
+                                    className='label-caps border border-flare bg-flare/15 px-5 py-2.5 text-[0.65rem] text-flare transition-colors hover:bg-flare/25'
                                 >
-                                    Inspect Cosmos
+                                    Begin New History
                                 </button>
-                            )}
+
+                                {endingDef.id !== 'great-filter-collapse' && (
+                                    <button
+                                        type='button'
+                                        onClick={() => commitState(dismissEnding(stateRef.current), true)}
+                                        className='label-caps border border-border px-5 py-2.5 text-[0.65rem] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground'
+                                    >
+                                        Inspect Cosmos
+                                    </button>
+                                )}
+                            </div>
+
+                            <span className='mono-note text-[0.62rem] text-muted-foreground'>
+                                Archive: {Object.keys(archive).length} / {ENDING_ORDER.length} Endings
+                            </span>
                         </div>
                     </div>
                 </div>
             )}
-            {/* =========================================================
-                LOCALHOST-ONLY DEBUG DOCK
-               ========================================================= */}
-            {isLocalhost && (
+            {archiveOpen && (
                 <div
                     data-game-ui='true'
-                    className='fixed bottom-3 left-1/2 z-40 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-1 border border-border/70 bg-void/90 px-2 py-1.5 font-mono text-[0.6rem] text-foreground/80 backdrop-blur-md'
+                    role='dialog'
+                    aria-modal='true'
+                    aria-label='Ending Archive'
+                    className='fixed inset-0 z-50 flex items-center justify-center bg-void/85 p-4 backdrop-blur-md'
                 >
-                    <button
-                        type='button'
-                        onClick={() => setDebugOpen(v => !v)}
-                        className='border border-flare/50 px-1.5 py-0.5 text-flare hover:bg-flare/15'
-                    >
-                        {debugOpen ? 'DBG ×' : 'DBG'}
-                    </button>
-                    {debugOpen && (
-                        <>
-                            <button type='button' onClick={() => debugJump('earth', 0.0, 0, 0)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>E1 (0.00)</button>
-                            <button type='button' onClick={() => debugJump('earth', 0.20, 200, 10)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>E2 (0.20)</button>
-                            <button type='button' onClick={() => debugJump('earth', 0.48, 800, 20)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>E3 (0.48)</button>
-                            <button type='button' onClick={() => debugJump('earth', 0.732, 3000, 35)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>E4 (0.73)</button>
-                            <button type='button' onClick={() => debugJump('moon', 0.905, 80000, 90)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>Moon (0.90)</button>
-                            <button type='button' onClick={() => debugJump('mars', 1.01, 2000000, 180)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>Mars (1.00)</button>
-                            <button type='button' onClick={() => debugJump('sun', 1.41, 80000000, 360)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>Sun (1.40)</button>
-                            <button type='button' onClick={() => debugJump('blackhole', 2.21, 5000000000, 750)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>Sgr A* (2.20)</button>
-                            <button type='button' onClick={() => debugJump('blackhole', 3.005, 50000000000, 900)} className='border border-border/60 px-1.5 py-0.5 hover:border-flare/60 hover:text-flare'>End (3.00)</button>
-                            <button type='button' onClick={debugAddSurplus} className='border border-flare/40 px-1.5 py-0.5 text-flare hover:bg-flare/15'>+ES</button>
-                            <button type='button' onClick={debugToggleStability} className='border border-ember/40 px-1.5 py-0.5 text-ember hover:bg-ember/15'>
-                                Stab {state.stability <= 40 ? '100%' : '30%'}
+                    <div className='max-h-[88vh] w-full max-w-2xl overflow-y-auto border border-border/80 bg-void/95 p-6 md:p-8'>
+                        <div className='flex items-start justify-between gap-4'>
+                            <div>
+                                <p className='label-caps text-[0.6rem] text-flare'>
+                                    Historical Archive · {Object.keys(archive).length} / {ENDING_ORDER.length} Unlocked
+                                </p>
+                                <h2 className='display-serif mt-1 text-3xl text-foreground'>
+                                    Recorded Endings
+                                </h2>
+                            </div>
+                            <button
+                                type='button'
+                                onClick={() => setArchiveOpen(false)}
+                                aria-label='Close Ending Archive'
+                                className='border border-border/60 p-1.5 text-muted-foreground transition-colors hover:border-flare/60 hover:text-flare'
+                            >
+                                <X className='size-4' />
                             </button>
-                        </>
-                    )}
+                        </div>
+
+                        <div className='mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                            {ENDING_ORDER.map(id => {
+                                const def = ENDINGS[id]
+                                const record = archive[id]
+
+                                return (
+                                    <div
+                                        key={id}
+                                        className={cn(
+                                            'flex flex-col justify-between border p-4',
+                                            record
+                                                ? id === 'universal-commons'
+                                                    ? 'border-flare/50 bg-flare/[0.03]'
+                                                    : id === 'unfinished-dialectic'
+                                                        ? 'border-border/80 bg-foreground/[0.02]'
+                                                        : 'border-ember/50 bg-ember/[0.03]'
+                                                : 'border-border/40 bg-void/60 opacity-65'
+                                        )}
+                                    >
+                                        {record ? (
+                                            <>
+                                                <div>
+                                                    <p
+                                                        className={cn(
+                                                            'label-caps text-[0.55rem]',
+                                                            id === 'universal-commons'
+                                                                ? 'text-flare'
+                                                                : id === 'unfinished-dialectic'
+                                                                    ? 'text-foreground/80'
+                                                                    : 'text-ember'
+                                                        )}
+                                                    >
+                                                        {def.badge}
+                                                    </p>
+                                                    <h3 className='display-serif mt-1 text-xl text-foreground'>
+                                                        {def.title}
+                                                    </h3>
+                                                    <img
+                                                        src={assetUrl(`/images/endings/${id}.png`)}
+                                                        alt={def.title}
+                                                        className='mt-2.5 aspect-video w-full border border-border/50 object-cover'
+                                                    />
+                                                    <p className='mt-2.5 font-serif italic text-xs text-foreground/75'>
+                                                        {def.quote}
+                                                    </p>
+                                                </div>
+                                                <div className='mt-3 flex items-center justify-between border-t border-border/40 pt-2 font-mono text-[0.58rem] text-muted-foreground'>
+                                                    <span>Best {formatDuration(record.bestElapsedSec)} · K {record.finalK.toFixed(2)}</span>
+                                                    <span>{record.runs}×</span>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className='flex h-full flex-col justify-between py-2'>
+                                                <div>
+                                                    <p className='label-caps text-[0.55rem] text-muted-foreground'>
+                                                        Locked Ending
+                                                    </p>
+                                                    <h3 className='display-serif mt-1 text-xl text-muted-foreground/70'>
+                                                        Undiscovered
+                                                    </h3>
+                                                </div>
+                                                <p className='mono-note mt-4 text-[0.62rem] text-muted-foreground'>
+                                                    {ENDING_HINTS[id]}
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
                 </div>
             )}
         </main>
     )
 }
 
+const InfoTip: FC<{
+    label: string
+    tip: string
+    className?: string
+    position?: 'top' | 'bottom'
+    align?: 'left' | 'center'
+}> = ({ label, tip, className, position = 'bottom', align = 'center' }): ReactNode => (
+    <span
+        data-game-ui='true'
+        tabIndex={0}
+        title={tip}
+        className={cn(
+            'group/tip pointer-events-auto relative inline-block cursor-help underline decoration-border/70 decoration-dotted underline-offset-2 outline-none',
+            className
+        )}
+    >
+        {label}
+        <span
+            role='tooltip'
+            className={cn(
+                'pointer-events-none absolute z-50 w-56 border border-border/80 bg-void/95 px-2.5 py-1.5 font-mono text-[0.6rem] font-normal normal-case leading-relaxed tracking-normal text-foreground/90 opacity-0 shadow-lg backdrop-blur-md transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100',
+                position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+                align === 'left' ? 'left-0' : 'left-1/2 -translate-x-1/2'
+            )}
+        >
+            {tip}
+        </span>
+    </span>
+)
+
 const EndingTrajectoryChart: FC<{
     history: GameState['history']
     relations: number
-}> = ({ history, relations }): ReactNode => {
+    finalK: number
+    elapsedSec: number
+}> = ({ history, relations, finalK, elapsedSec }): ReactNode => {
     const w = 520
     const h = 110
-    const maxSec = Math.max(1, history[history.length - 1]?.elapsedSec ?? 1)
+    const last = history[history.length - 1]
+    const samples = !last || elapsedSec > last.elapsedSec || Math.abs(finalK - last.k) > 0.001
+        ? [...history, { elapsedSec: Math.max(elapsedSec, (last?.elapsedSec ?? 0) + 1), k: finalK, relations, stability: last?.stability ?? 100 }]
+        : history
+    const series = samples.length >= 2 ? samples : [{ elapsedSec: 0, k: 0, relations, stability: 100 }, ...samples]
+    const maxSec = Math.max(1, series[series.length - 1]?.elapsedSec ?? 1)
     const minK = 0
-    const maxK = Math.max(3.05, history[history.length - 1]?.k ?? 1)
+    const maxK = Math.max(3.05, ...series.map(pt => pt.k))
 
-    const points = history
+    const points = series
         .map(pt => {
             const x = 8 + (pt.elapsedSec / maxSec) * (w - 16)
             const y = h - 10 - ((pt.k - minK) / (maxK - minK)) * (h - 20)

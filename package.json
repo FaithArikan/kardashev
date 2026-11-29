@@ -6,7 +6,9 @@
     "build": "next build",
     "start": "next start",
     "test": "node scripts/run-tests.mjs",
-    "analyze": "node scripts/analyze-game.mjs"
+    "analyze": "node scripts/analyze-game.mjs",
+    "obfuscate": "node scripts/obfuscate-chunks.mjs",
+    "build:itch": "node scripts/build-itch.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -26,6 +28,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
+    "javascript-obfuscator": "^5.11.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -127,7 +127,7 @@ export const MILESTONES: Array<KardashevMilestone> = [
     powerLabel: '10²⁶ W',
     title: 'Stellar Civilization',
     summary: 'Capturing the entire radiative output of the host star (the Sun) via a Dyson Swarm or stellar engineering.',
-    socialism: 'Common ownership of stellar energy, the definitive end of scarcity economics, and boundless collective freedom.',
+    socialism: 'Shared ownership of stellar energy, the end of material scarcity, and far shorter working lives.',
     barbarism: 'Weyland-Yutani-style interstellar monopolies, asteroid colonies where even oxygen is metered, and space feudalism.'
   },
   {
@@ -160,11 +160,11 @@ export const MARXIST_SCENARIOS: Record<ScenarioId, MarxistScenario> = {
     title: 'Socialism: Post-Scarcity Commons',
     subtitle: 'Socializing the means of production and energy',
     description:
-      'Humanity overcomes the ecological and nuclear crises at Type 0.7 (the Great Filter), socializes the means of production and energy, and transitions into a post-scarcity planetary commons. Automation expands free human time rather than extracting surplus value.',
+      'Humanity gets past the ecological and nuclear crises at Type 0.7 (the Great Filter), brings energy and industry under public ownership, and builds a planetary commons. Automation cuts the workweek instead of squeezing more surplus value.',
     pillars: [
-      'Energy is treated as a planetary commons, not a commodity.',
-      'Full automation eliminates compulsory toil and secures shared abundance.',
-      'Ecological crisis is resolved through scientific, democratic planning instead of profit.'
+      'Energy is managed as shared infrastructure rather than sold for rent.',
+      'Full automation cuts down compulsory labor and funds shared abundance.',
+      'Ecological crisis is handled through democratic planning instead of profit.'
     ],
     reference: 'Rosa Luxemburg · “Socialism or Barbarism” (1915)'
   },
@@ -174,7 +174,7 @@ export const MARXIST_SCENARIOS: Record<ScenarioId, MarxistScenario> = {
     title: 'Cosmic Barbarism / Space Feudalism',
     subtitle: 'Exporting capitalist property relations into space',
     description:
-      'If technology and energy capacity rise while capitalist property relations remain intact, the outcome is not liberation—it is dystopian space capitalism where even oxygen is sold for profit and mega-corporations colonize worlds (such as Alien or The Expanse).',
+      'If energy output climbs while capitalist property relations stay untouched, nobody gets freed. You get dystopian space capitalism where even oxygen is metered and mega-corporations carve up worlds (as in Alien or The Expanse).',
     pillars: [
       'Higher Kardashev output only scales capital accumulation and militarization.',
       'Interplanetary logistics and life-support systems remain private monopolies.',

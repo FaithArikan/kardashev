@@ -252,13 +252,13 @@ void main() {
     float quadFade = smoothstep(2.15, 0.35, h);
     float t = uTime;
 
-    // 1. Fiery chromospheric rim & turbulent spicules close to the limb
+    // Chromospheric rim and spicules
     float spiculeNoise = snoise(dir3D * 13.0 - dir3D * (t * 0.45));
     float spiculeFine = snoise(dir3D * 25.0 - dir3D * (t * 0.72));
     float spicules = (0.55 + 0.45 * (spiculeNoise * 0.65 + spiculeFine * 0.35));
     float chromoBand = (exp(-h * 26.0) * 0.95 + exp(-h * 12.0) * 0.42) * spicules;
 
-    // 2. Volumetric coronal helmet streamers & radial plasma plumes
+    // Coronal streamers
     vec3 streamCoord = dir3D * 3.4 - dir3D * (h * 1.8 - t * 0.16);
     float warp = snoise(streamCoord * 1.4 + vec3(t * 0.08));
     float stream1 = fbm3(dir3D * 3.6 + vec3(warp * 0.55) - dir3D * (h * 2.1 - t * 0.22));
@@ -266,11 +266,11 @@ void main() {
     float streamers = pow(clamp(stream1 * 0.5 + 0.5, 0.0, 1.0), 1.55) * (0.65 + 0.35 * stream2);
     float streamerMask = exp(-h * 3.8) * streamers;
 
-    // 3. Localized eruptive limb flare tongues
+    // Limb flare tongues
     float tongueNoise = max(0.0, snoise(dir3D * 4.8 + vec3(0.0, t * 0.18, -t * 0.14) - dir3D * (h * 1.4)));
     float tongues = pow(tongueNoise, 2.7) * exp(-h * 6.8) * 1.15;
 
-    // 4. Soft atmospheric scatter halo + restrained pulse glare
+    // Outer scatter halo
     float scatterHalo = 0.075 / pow(h + 0.38, 2.5);
     float pulseGlare = (0.03 / pow(h + 0.26, 2.0)) * uClickPulse;
 
@@ -527,7 +527,7 @@ export const createSunAssembly = (radius: number): SunAssembly => {
 
     const disposables: Array<{ dispose: () => void }> = []
 
-    // Layer 1: Photosphere Sphere
+    // Photosphere
     const sunGeom = new THREE.SphereGeometry(radius, 96, 64)
     const sunMat = new THREE.ShaderMaterial({
         uniforms: {
@@ -543,7 +543,7 @@ export const createSunAssembly = (radius: number): SunAssembly => {
     sunBodyGroup.add(sunMesh)
     disposables.push(sunGeom, sunMat)
 
-    // Layer 2: Volumetric 3D-Locked Corona & Chromospheric Spicules Billboard
+    // Corona billboard
     const billboardRadius = radius * 3.25
     const coronaGeom = new THREE.PlaneGeometry(2, 2)
     const coronaMat = new THREE.ShaderMaterial({
@@ -568,7 +568,7 @@ export const createSunAssembly = (radius: number): SunAssembly => {
     group.add(sunCorona)
     disposables.push(coronaGeom, coronaMat)
 
-    // Layer 3: 7 Asymmetric Multi-Strand Magnetic Prominence Loops (co-rotating with sunBodyGroup)
+    // Prominence loops
     const prominenceMats: Array<THREE.ShaderMaterial> = []
 
     for (const spec of PROMINENCE_SPECS) {

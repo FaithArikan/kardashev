@@ -10,6 +10,8 @@ export const SiteHeader: FC = (): ReactNode => {
     const router = useRouter()
     const isPlay = router.pathname === '/play'
 
+    if (process.env.NEXT_PUBLIC_ITCH_BUILD === '1') return null
+
     const onSectionClick = (sectionId: string) => (event: MouseEvent<HTMLAnchorElement>): void => {
         if (router.pathname !== '/') return
 

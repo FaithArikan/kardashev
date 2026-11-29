@@ -1,3 +1,4 @@
+import type { StageId } from '@/lib/game/types'
 import type { UniverseFrame } from '@/lib/universe/store'
 
 import * as THREE from 'three'
@@ -7,8 +8,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { computeCamera, createBasis } from '@/lib/universe/camera'
+import { assetUrl } from '@/lib/utils'
 import { CELESTIAL_SPECS, createCelestialScene } from '@/lib/universe/celestial-scene'
-import { getGameBridge } from '@/lib/universe/game-bridge'
+import { getGameBridge, syncBridgeStageFromStorage } from '@/lib/universe/game-bridge'
 
 export interface BlackHoleRenderer {
     render: (frame: UniverseFrame) => void
@@ -367,7 +369,7 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
 
     const holeScene = new THREE.Scene()
 
-    const camera = new THREE.PerspectiveCamera(60, cssWidth / Math.max(1, cssHeight), 0.1, 4000)
+    const camera = new THREE.PerspectiveCamera(60, cssWidth / Math.max(1, cssHeight), 0.1, 6000)
 
     // Starfield tuned to warm cream, pale gold and muted starlight blue (--flare, --corona, --jet)
     const starCount = compact ? 50000 : 120000
@@ -444,7 +446,7 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
     const textureLoader = new THREE.TextureLoader()
     let skyTexture: THREE.Texture | null = null
 
-    textureLoader.load('/textures/blackhole/milkyway.jpg', texture => {
+    textureLoader.load(assetUrl('/textures/blackhole/milkyway.jpg'), texture => {
         if (disposed) {
             texture.dispose()
 
@@ -572,12 +574,16 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
     const holeScreenPos = new THREE.Vector3()
     const currentLookTarget = new THREE.Vector3(0, 0, 0)
     const zeroLookTarget = new THREE.Vector3(0, 0, 0)
+    const flightFrom = new THREE.Vector3(0, 0, 0)
+    const flightTo = new THREE.Vector3(0, 0, 0)
+    let flightElapsed = 0
+    let flightDuration = 0
+    let flightActive = false
+    let flightInitialized = false
+    let prevInPlay = false
     const clickRaycaster = new THREE.Raycaster()
     const clickNdc = new THREE.Vector2()
     const clickSphere = new THREE.Sphere()
-    let clickDownX = 0
-    let clickDownY = 0
-    let clickDownValid = false
     let prevTime = 0
 
     // Interactive drag-to-orbit + subtle cursor parallax
@@ -591,13 +597,40 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
         yaw: 0
     }
 
+    const raycastCelestial = (clientX: number, clientY: number, stage: StageId): boolean => {
+        const rect = canvas.getBoundingClientRect()
+
+        if (rect.width <= 0 || rect.height <= 0) return false
+
+        clickNdc.set(
+            ((clientX - rect.left) / rect.width) * 2 - 1,
+            -(((clientY - rect.top) / rect.height) * 2 - 1)
+        )
+        clickRaycaster.setFromCamera(clickNdc, camera)
+
+        const spec = CELESTIAL_SPECS[stage]
+        const hitScale = stage === 'blackhole' ? 4.2 : 1.75
+
+        clickSphere.set(spec.position, spec.radius * hitScale)
+
+        return clickRaycaster.ray.intersectsSphere(clickSphere)
+    }
+
     const onPointerDown = (event: PointerEvent): void => {
         if (event.button !== 0) return
 
         const target = event.target instanceof Element ? event.target : null
 
-        if (target?.closest(INTERACTIVE_SELECTOR)) {
-            clickDownValid = false
+        if (target?.closest(INTERACTIVE_SELECTOR)) return
+
+        const bridge = getGameBridge()
+
+        // In Play mode, clicking the celestial body fires immediately on pointerdown
+        // so moving the mouse while clicking never drops a click.
+        if (bridge.active && bridge.onBodyClick && raycastCelestial(event.clientX, event.clientY, bridge.viewedStage)) {
+            bridge.clickPulse = 1
+            bridge.onBodyClick(event.clientX, event.clientY)
+            orbit.dragging = false
 
             return
         }
@@ -605,9 +638,6 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
         orbit.dragging = true
         orbit.lastX = event.clientX
         orbit.lastY = event.clientY
-        clickDownX = event.clientX
-        clickDownY = event.clientY
-        clickDownValid = true
     }
 
     const onPointerMove = (event: PointerEvent): void => {
@@ -622,38 +652,8 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
         orbit.targetPitch = THREE.MathUtils.clamp(orbit.targetPitch + dy * 0.0045, -0.75, 0.75)
     }
 
-    const onPointerUp = (event: PointerEvent): void => {
+    const onPointerUp = (): void => {
         orbit.dragging = false
-
-        if (!clickDownValid) return
-
-        clickDownValid = false
-        const bridge = getGameBridge()
-
-        if (!bridge.active || !bridge.onBodyClick) return
-
-        const moved = Math.hypot(event.clientX - clickDownX, event.clientY - clickDownY)
-
-        if (moved > 8) return
-
-        const rect = canvas.getBoundingClientRect()
-
-        if (rect.width <= 0 || rect.height <= 0) return
-
-        clickNdc.set(
-            ((event.clientX - rect.left) / rect.width) * 2 - 1,
-            -(((event.clientY - rect.top) / rect.height) * 2 - 1)
-        )
-        clickRaycaster.setFromCamera(clickNdc, camera)
-
-        const spec = CELESTIAL_SPECS[bridge.viewedStage]
-
-        clickSphere.set(spec.position, spec.radius * 1.6)
-
-        if (clickRaycaster.ray.intersectsSphere(clickSphere)) {
-            bridge.clickPulse = 1
-            bridge.onBodyClick(event.clientX, event.clientY)
-        }
     }
 
     const onDoubleClick = (event: MouseEvent): void => {
@@ -734,15 +734,64 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
 
         bridge.clickPulse = Math.max(0, bridge.clickPulse - dt * 2.1)
 
-        const desiredTarget = bridge.active
+        const inPlay = frame.view === 'play'
+
+        if (inPlay && !prevInPlay && !bridge.active) {
+            syncBridgeStageFromStorage()
+        }
+
+        prevInPlay = inPlay
+
+        const desiredTarget = inPlay
             ? CELESTIAL_SPECS[bridge.viewedStage].position
             : zeroLookTarget
-        const flyFollow = frame.reducedMotion ? 1 : 1 - Math.exp(-dt * 2.8)
 
-        currentLookTarget.lerp(desiredTarget, flyFollow)
+        if (!flightInitialized) {
+            flightInitialized = true
+            currentLookTarget.copy(desiredTarget)
+            flightFrom.copy(desiredTarget)
+            flightTo.copy(desiredTarget)
+            flightActive = false
+        }
+        else if (flightTo.distanceToSquared(desiredTarget) > 1e-4) {
+            if (frame.reducedMotion) {
+                currentLookTarget.copy(desiredTarget)
+                flightFrom.copy(desiredTarget)
+                flightTo.copy(desiredTarget)
+                flightActive = false
+            }
+            else {
+                flightFrom.copy(currentLookTarget)
+                flightTo.copy(desiredTarget)
+                const totalDist = flightFrom.distanceTo(flightTo)
 
-        const flightDist = currentLookTarget.distanceTo(desiredTarget)
-        const flightFovBoost = frame.reducedMotion ? 0 : Math.min(7, flightDist * 0.11)
+                flightDuration = THREE.MathUtils.clamp(1.05 + totalDist * 0.0022, 1.15, 2.45)
+                flightElapsed = 0
+                flightActive = true
+                orbit.targetPitch = 0
+                orbit.targetYaw = 0
+            }
+        }
+
+        let flightFovBoost = 0
+
+        if (flightActive) {
+            flightElapsed = Math.min(flightDuration, flightElapsed + dt)
+            const u = flightDuration > 0 ? flightElapsed / flightDuration : 1
+            const eased = u * u * u * (u * (u * 6 - 15) + 10)
+
+            currentLookTarget.lerpVectors(flightFrom, flightTo, eased)
+
+            if (!frame.reducedMotion) {
+                const totalDist = flightFrom.distanceTo(flightTo)
+                const maxBoost = Math.min(9.5, 2.5 + totalDist * 0.012)
+                const speedEnvelope = 16 * u * u * (1 - u) * (1 - u)
+
+                flightFovBoost = maxBoost * speedEnvelope
+            }
+
+            if (u >= 1) flightActive = false
+        }
 
         // Sync PerspectiveCamera with shared CameraBasis + smooth 3D fly-through target
         const baseFovDeg = (2 * Math.atan(cameraBasis.tanHalf) * 180) / Math.PI
@@ -779,7 +828,9 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
         bgGroup.position.copy(currentLookTarget)
         bgGroup.rotation.set(orbit.pitch * 0.85, orbit.yaw * 0.85, 0)
 
-        celestialScene.update(dt, simTime, bridge)
+        const showCelestials = inPlay || currentLookTarget.lengthSq() > 0.04
+
+        celestialScene.update(dt, simTime, bridge, showCelestials)
 
         diskMaterial.uniforms.uTime.value = simTime
         diskMaterial.uniforms.uDiskGain.value = params.disk * (1 + 0.35 * boost + 0.35 * tilt)
@@ -812,7 +863,9 @@ export const createMeshRenderer = (canvas: HTMLCanvasElement, onFailure: () => v
             0.32
         )
 
-        const blackHoleFocus = THREE.MathUtils.clamp(1 - currentLookTarget.length() / 16, 0, 1)
+        const holeDist = currentLookTarget.length()
+        const holeDistFade = THREE.MathUtils.smoothstep(10 - holeDist, 0, 10)
+        const blackHoleFocus = holeScreenPos.z < 1 ? holeDistFade : 0
 
         lensingPass.uniforms.shadowRadius.value = apparentShadowUv
         lensingPass.uniforms.lensingRadius.value = THREE.MathUtils.clamp(apparentShadowUv * 7.8, 0.52, 0.98)

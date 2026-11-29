@@ -25,3 +25,6 @@ next-env.d.ts
 
 # Downloaded media staged before it moves to storage
 /.media-staging/
+/dist/
+/.tmp-itch-build/
+/promo-kit/**/*.mp4

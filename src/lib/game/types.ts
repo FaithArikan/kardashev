@@ -84,6 +84,16 @@ export interface EndingDef {
     quote: string
 }
 
+export interface EndingArchiveRecord {
+    id: EndingId
+    unlockedAt: number
+    bestElapsedSec: number
+    finalK: number
+    runs: number
+}
+
+export type EndingArchive = Partial<Record<EndingId, EndingArchiveRecord>>
+
 export interface DispatchEntry {
     id: string
     year: number
@@ -106,6 +116,11 @@ export interface GameState {
     powerWatts: number
     energySurplus: number
     totalSurplusEarned: number
+    totalRentSiphoned: number
+    peakSolidarity: number
+    lowestStability: number
+    expropriations: number
+    privatizations: number
     solidarity: number
     stability: number
     filterCleared: boolean
@@ -115,6 +130,8 @@ export interface GameState {
     elapsedSec: number
     strikeRemainingSec: number
     strikeCooldownSec: number
+    overdriveRemainingSec: number
+    overdriveCooldownSec: number
     powerMultiplier: number
     activeCrisisId: string | null
     resolvedCrises: Array<string>
@@ -133,7 +150,13 @@ export interface DerivedStats {
     clickPower: number
     solidarityPerSec: number
     stabilityPerSec: number
+    collapseEtaSec: number | null
     capitalRentRate: number
+    capitalFlightRate: number
+    classFrictionRate: number
+    imperialOverstretchRate: number
+    coordinationLagRate: number
+    coordinationTargetSolidarity: number
     solidarityMultiplier: number
     ideologyLabel: string
     canAscend: boolean

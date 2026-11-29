@@ -7,18 +7,29 @@ import {
     ascendStage,
     buyUpgrade,
     canBuyUpgrade,
+    canExpropriateUpgrade,
+    canPrivatizeUpgrade,
     clickCelestial,
     createInitialState,
+    deserializeArchive,
     deserializeState,
+    expropriateUpgrade,
+    formatEta,
     formatPower,
     formatSurplus,
     getDerivedStats,
+    getExpropriateCost,
+    getPrivatizeRefund,
     getUpgradeCost,
+    privatizeUpgrade,
+    recordEndingInArchive,
     resolveCrisis,
+    serializeArchive,
     serializeState,
     setViewedStage,
     tickGame,
-    triggerGeneralStrike
+    triggerGeneralStrike,
+    triggerOverdrive
 } from '@/lib/game/engine'
 
 test('Kardashev math & formatting across cosmic scales', () => {
@@ -72,6 +83,13 @@ test('Click harvesting, Capital rent siphoning, and General Strike', () => {
 
     // Cannot trigger strike again while active/on cooldown
     assert.equal(triggerGeneralStrike(struck), struck)
+
+    // Capital Flight slows passive ES during Socialist Transition (15 <= relations < 75), halted by strike
+    const transitionState = { ...state, relations: 45, owned: { 'earth-watermills': 5 } }
+    assert.ok(getDerivedStats(transitionState).capitalFlightRate > 0)
+    const struckTransition = triggerGeneralStrike(transitionState)
+    assert.equal(getDerivedStats(struckTransition).capitalFlightRate, 0)
+    assert.ok(getDerivedStats(struckTransition).surplusPerSec > getDerivedStats(transitionState).surplusPerSec)
 })
 
 test('Upgrade cost scaling, minK gating, Solidarity lock, and Biosphere Stability clamping', () => {
@@ -109,9 +127,12 @@ test('Dialectical crises trigger once, resolve cleanly, and stages unlock sequen
     state = tickGame(state, 1)
     assert.equal(state.activeCrisisId, 'crisis-enclosure-act')
 
-    // Simulation pauses while crisis is active
+    // Simulation and manual clicks pause while crisis is active
     const paused = tickGame(state, 5)
     assert.equal(paused.elapsedSec, state.elapsedSec)
+    const blockedClick = clickCelestial(state)
+    assert.equal(blockedClick.gainedSurplus, 0)
+    assert.equal(blockedClick.state.clickCount, state.clickCount)
 
     // Resolve with Socialism choice
     state = resolveCrisis(state, 1)
@@ -157,9 +178,18 @@ function simulatePlaythrough(strategy: 'socialism' | 'barbarism' | 'balanced') {
             state = clickCelestial(state).state
         }
 
-        // Use General Strike opportunistically on socialism/balanced paths
-        if (strategy !== 'barbarism' && state.strikeCooldownSec <= 0 && state.strikeRemainingSec <= 0) {
+        // Use General Strike on socialism/balanced paths; Market Overdrive on barbarism when biosphere is safe
+        if (strategy !== 'barbarism' && state.strikeCooldownSec <= 0 && state.strikeRemainingSec <= 0 && state.overdriveRemainingSec <= 0) {
             state = triggerGeneralStrike(state)
+        }
+        else if (
+            strategy === 'barbarism' &&
+            state.overdriveCooldownSec <= 0 &&
+            state.overdriveRemainingSec <= 0 &&
+            state.strikeRemainingSec <= 0 &&
+            (state.filterCleared || state.stability > 38)
+        ) {
+            state = triggerOverdrive(state)
         }
 
         // Resolve any active crisis according to strategy
@@ -215,24 +245,24 @@ function simulatePlaythrough(strategy: 'socialism' | 'barbarism' | 'balanced') {
     return { state, stageTimes }
 }
 
-test('Full ~1-hour Socialism playthrough reaches Universal Commons in 45-75 min', () => {
+test('Full 30-40 min Socialism playthrough reaches Universal Commons in 28-45 min', () => {
     const { state, stageTimes } = simulatePlaythrough('socialism')
     const mins = state.elapsedSec / 60
     console.log('[SIM socialism]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
 
     assert.equal(state.ending, 'universal-commons')
     assert.ok(getDerivedStats(state).kardashev >= 3.0)
-    assert.ok(mins >= 45 && mins <= 75, `Expected 45-75 min, got ${mins.toFixed(2)} min`)
+    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
 })
 
-test('Full ~1-hour Barbarism playthrough reaches Singularity of Capital in 45-75 min', () => {
+test('Full 30-40 min Barbarism playthrough reaches Singularity of Capital in 28-45 min', () => {
     const { state, stageTimes } = simulatePlaythrough('barbarism')
     const mins = state.elapsedSec / 60
     console.log('[SIM barbarism]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
 
     assert.equal(state.ending, 'singularity-of-capital')
     assert.ok(getDerivedStats(state).kardashev >= 3.0)
-    assert.ok(mins >= 45 && mins <= 75, `Expected 45-75 min, got ${mins.toFixed(2)} min`)
+    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
 })
 
 test('Great Filter Collapse & Unfinished Dialectic endings trigger accurately', () => {
@@ -276,4 +306,175 @@ test('Persistence serialization roundtrip & malformed input safety', () => {
     assert.equal(deserializeState(null), null)
     assert.equal(deserializeState('{not-json'), null)
     assert.equal(deserializeState(JSON.stringify({ version: 999 })), null)
+})
+
+test('Deregulation Overdrive, mutual exclusion with Strike, and Biosphere collapse ETA', () => {
+    let state = createInitialState()
+    state = {
+        ...state,
+        solidarity: 20,
+        owned: { 'earth-enclosure': 4 }
+    }
+
+    const before = getDerivedStats(state)
+    const overdriven = triggerOverdrive(state)
+    assert.ok(overdriven.overdriveRemainingSec > 0)
+    assert.ok(overdriven.overdriveCooldownSec > 0)
+    assert.ok(overdriven.relations < state.relations)
+    assert.ok(overdriven.solidarity < state.solidarity)
+
+    const during = getDerivedStats(overdriven)
+    assert.ok(during.surplusPerSec > before.surplusPerSec * 1.5)
+    assert.ok(during.powerPerSec > before.powerPerSec * 1.35)
+    assert.ok(during.stabilityPerSec < 0)
+    assert.ok(during.collapseEtaSec !== null && during.collapseEtaSec > 0)
+
+    // Mutual exclusion: cannot trigger Strike while Overdrive is active
+    assert.equal(triggerGeneralStrike(overdriven), overdriven)
+    assert.equal(triggerOverdrive(overdriven), overdriven)
+
+    // Reverse mutual exclusion: cannot trigger Overdrive while Strike is active
+    const struck = triggerGeneralStrike(state)
+    assert.equal(triggerOverdrive(struck), struck)
+
+    // formatEta handles minutes and hours cleanly
+    assert.equal(formatEta(125), '02:05')
+    assert.equal(formatEta(3720), '1h 02m')
+})
+
+test('Class Friction (Contradiction) penalizes mixed builds and is halted by General Strike', () => {
+    const pure = {
+        ...createInitialState(),
+        owned: { 'earth-commons-guilds': 6 }
+    }
+    assert.equal(getDerivedStats(pure).classFrictionRate, 0)
+
+    // Single experimental pair does not trigger friction
+    const tinyMix = {
+        ...createInitialState(),
+        owned: { 'earth-commons-guilds': 1, 'earth-enclosure': 1 }
+    }
+    assert.equal(getDerivedStats(tinyMix).classFrictionRate, 0)
+
+    // Substantial mixed structures trigger Class Friction
+    const mixed = {
+        ...createInitialState(),
+        owned: { 'earth-commons-guilds': 5, 'earth-enclosure': 5 }
+    }
+    const mixedStats = getDerivedStats(mixed)
+    assert.ok(mixedStats.classFrictionRate > 0.05 && mixedStats.classFrictionRate <= 0.18)
+
+    // General Strike temporarily halts Class Friction
+    const struckMixed = triggerGeneralStrike(mixed)
+    assert.equal(getDerivedStats(struckMixed).classFrictionRate, 0)
+    assert.ok(getDerivedStats(struckMixed).surplusPerSec > mixedStats.surplusPerSec)
+})
+
+test('Ending Archive persists unlocked endings, best times, and ignores malformed data', () => {
+    let archive = deserializeArchive(null)
+    assert.deepEqual(archive, {})
+
+    archive = recordEndingInArchive(archive, 'universal-commons', 3100, 3.01, 1000)
+    assert.equal(archive['universal-commons']?.runs, 1)
+    assert.equal(archive['universal-commons']?.bestElapsedSec, 3100)
+
+    // Faster second run updates best time and increments run counter
+    archive = recordEndingInArchive(archive, 'universal-commons', 2750, 3.04, 2000)
+    assert.equal(archive['universal-commons']?.runs, 2)
+    assert.equal(archive['universal-commons']?.bestElapsedSec, 2750)
+    assert.equal(archive['universal-commons']?.finalK, 3.04)
+
+    archive = recordEndingInArchive(archive, 'great-filter-collapse', 420, 0.78, 3000)
+
+    const raw = serializeArchive(archive)
+    const restored = deserializeArchive(raw)
+    assert.equal(Object.keys(restored).length, 2)
+    assert.equal(restored['universal-commons']?.bestElapsedSec, 2750)
+    assert.equal(restored['great-filter-collapse']?.runs, 1)
+
+    assert.deepEqual(deserializeArchive('{bad-json'), {})
+})
+
+test('Balanced mixed playthrough with Class Friction completes in 28-45 min', () => {
+    const { state, stageTimes } = simulatePlaythrough('balanced')
+    const mins = state.elapsedSec / 60
+    console.log('[SIM balanced]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
+
+    assert.ok(state.ending !== null && state.ending !== 'great-filter-collapse')
+    assert.ok(getDerivedStats(state).kardashev >= 3.0)
+    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
+})
+
+test('Expropriate & Privatize allow mid-run pivots and reduce Class Friction', () => {
+    const enclosure = UPGRADES.find(u => u.id === 'earth-enclosure')!
+    const guilds = UPGRADES.find(u => u.id === 'earth-commons-guilds')!
+
+    let state = createInitialState()
+    state = {
+        ...state,
+        energySurplus: 200,
+        solidarity: 10,
+        owned: { 'earth-enclosure': 2, 'earth-commons-guilds': 2 }
+    }
+
+    assert.ok(getDerivedStats(state).classFrictionRate > 0)
+    assert.equal(canExpropriateUpgrade(state, enclosure.id), true)
+
+    // Expropriate 1 Barbarism unit -> removes Class Friction, costs ES, adds Solidarity & shifts Relations +
+    const exprCost = getExpropriateCost(enclosure)
+    state = expropriateUpgrade(state, enclosure.id)
+    assert.equal(state.owned[enclosure.id], 1)
+    assert.equal(state.energySurplus, 200 - exprCost)
+    assert.equal(state.expropriations, 1)
+    assert.ok(state.relations > 0)
+    assert.equal(getDerivedStats(state).classFrictionRate, 0)
+
+    // Privatize 1 Socialism unit -> grants ES refund, lowers Solidarity & shifts Relations -
+    assert.equal(canPrivatizeUpgrade(state, guilds.id), true)
+    const beforeSurplus = state.energySurplus
+    const beforeRel = state.relations
+    const refund = getPrivatizeRefund(guilds)
+    state = privatizeUpgrade(state, guilds.id)
+    assert.equal(state.owned[guilds.id], 1)
+    assert.equal(state.energySurplus, beforeSurplus + refund)
+    assert.equal(state.privatizations, 1)
+    assert.ok(state.relations < beforeRel)
+})
+
+test('Sun & Black Hole late-game tension: Imperial Overstretch, Coordination Lag & Run Breakdown metrics', () => {
+    // 1. Imperial Overstretch on Sun under Barbarism, suppressed by Market Overdrive
+    const barbSun = {
+        ...createInitialState(),
+        activeStage: 'sun' as const,
+        viewedStage: 'sun' as const,
+        unlockedStages: ['earth', 'moon', 'mars', 'sun'] as Array<'earth' | 'moon' | 'mars' | 'sun'>,
+        filterCleared: true,
+        relations: -80,
+        owned: { 'sun-collectors': 3 }
+    }
+    const barbStats = getDerivedStats(barbSun)
+    assert.ok(barbStats.imperialOverstretchRate > 0.1)
+    const overdriven = triggerOverdrive(barbSun)
+    assert.equal(getDerivedStats(overdriven).imperialOverstretchRate, 0)
+
+    // 2. Relativistic Coordination Lag on Black Hole under Socialism with low Solidarity, cleared at target or Strike
+    const socBhLow = {
+        ...createInitialState(),
+        activeStage: 'blackhole' as const,
+        viewedStage: 'blackhole' as const,
+        unlockedStages: ['earth', 'moon', 'mars', 'sun', 'blackhole'] as Array<'earth' | 'moon' | 'mars' | 'sun' | 'blackhole'>,
+        filterCleared: true,
+        relations: 60,
+        solidarity: 120,
+        owned: { 'bh-siphon': 2 }
+    }
+    assert.ok(getDerivedStats(socBhLow).coordinationLagRate > 0.1)
+    assert.equal(getDerivedStats(triggerGeneralStrike(socBhLow)).coordinationLagRate, 0)
+    assert.equal(getDerivedStats({ ...socBhLow, solidarity: 500 }).coordinationLagRate, 0)
+
+    // 3. Run Breakdown metrics track rent siphoned, peak solidarity, and lowest stability
+    const clicked = clickCelestial(barbSun)
+    assert.ok(clicked.state.totalRentSiphoned > 0)
+    const ticked = tickGame({ ...createInitialState(), relations: -80, owned: { 'earth-shale': 3 } }, 5)
+    assert.ok(ticked.lowestStability < 100)
 })

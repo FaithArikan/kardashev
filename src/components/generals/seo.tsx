@@ -10,7 +10,7 @@ title,
 description = siteConfig.description,
 ogImage = siteConfig.ogImage
 }): ReactNode => {
-const pageTitle = title ? `${title} - ${siteConfig.name}` : siteConfig.name
+const pageTitle = title ? title : 'Kardashev: Socialism or Barbarism'
 
 return (
 <Head>
