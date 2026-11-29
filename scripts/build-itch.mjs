@@ -68,12 +68,11 @@ async function main() {
         'utf8'
     )
 
-    // Static export config with relative asset paths for itch.io subpath embeds
+    // Static export config (relative ./_next paths are rewritten post-build so next/font compiles cleanly under webpack)
     const itchNextConfig = `import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
     output: 'export',
-    assetPrefix: '.',
     poweredByHeader: false,
     devIndicators: false,
     productionBrowserSourceMaps: false,
@@ -90,9 +89,10 @@ export default nextConfig
 `
     fs.writeFileSync(path.join(tmpDir, 'next.config.ts'), itchNextConfig, 'utf8')
 
-    // Build static export
+    // Build static export with webpack so chunk filenames stay hex-only
+    // (Turbopack emits ".." in hashed chunk names, which itch.zone's CDN blocks as path traversal)
     const nextBin = path.join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next')
-    run(process.execPath, [nextBin, 'build'], {
+    run(process.execPath, [nextBin, 'build', '--webpack'], {
         cwd: tmpDir,
         env: {
             ...process.env,
@@ -110,7 +110,20 @@ export default nextConfig
         throw new Error('No app chunks matched for obfuscation; check APP_CHUNK_MARKERS.')
     }
 
-    // Rewrite any leading-slash _next references in HTML to relative ./_next
+    // Rewrite leading-slash _next references to relative paths for itch.io subpath embeds
+    const chunksDir = path.join(outDir, '_next', 'static', 'chunks')
+    for (const jsFile of walkFiles(chunksDir, '.js')) {
+        if (path.basename(jsFile).startsWith('webpack-')) {
+            const js = fs.readFileSync(jsFile, 'utf8')
+            fs.writeFileSync(jsFile, js.replace(/"\/_next\/"/g, '"./_next/"'), 'utf8')
+        }
+    }
+
+    for (const cssFile of walkFiles(path.join(outDir, '_next', 'static', 'css'), '.css')) {
+        const css = fs.readFileSync(cssFile, 'utf8')
+        fs.writeFileSync(cssFile, css.replace(/url\(\/_next\/static\//g, 'url(../'), 'utf8')
+    }
+
     const htmlFiles = walkFiles(outDir, '.html')
     for (const htmlFile of htmlFiles) {
         const html = fs.readFileSync(htmlFile, 'utf8')

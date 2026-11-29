@@ -46,7 +46,7 @@ export const Intro: FC = (): ReactNode => {
 
     const tick = (now: number): void => {
       if (doneRef.current) return
-      const t = Math.min(1, (now - start) / DURATION_MS)
+      const t = Math.max(0, Math.min(1, (now - start) / DURATION_MS))
       const eased = 1 - Math.pow(1 - t, 3)
       setProgress(eased)
 
@@ -90,14 +90,6 @@ export const Intro: FC = (): ReactNode => {
       }`}
     >
       <div className='w-full max-w-sm space-y-5 text-center'>
-        <p
-          className={`label-caps text-muted-foreground transition-opacity duration-300 ${
-            fading ? 'opacity-0' : 'opacity-100'
-          }`}
-        >
-          Calibrating Kardashev Scale
-        </p>
-
         <div
           className={`display-serif text-[clamp(3.2rem,9vw,5.5rem)] leading-none text-foreground tabular-nums transition-all duration-700 ease-out ${
             fading ? '-translate-y-[18vh] scale-125 opacity-0' : 'translate-y-0 scale-100 opacity-100'
@@ -118,27 +110,13 @@ export const Intro: FC = (): ReactNode => {
         </div>
 
         <div
-          className={`flex items-center justify-between font-mono text-[0.7rem] text-muted-foreground tabular-nums transition-opacity duration-300 ${
+          className={`flex items-center justify-center font-mono text-[0.7rem] text-muted-foreground tabular-nums transition-opacity duration-300 ${
             fading ? 'opacity-0' : 'opacity-100'
           }`}
         >
-          <span>Type 0 · Great Filter Threshold</span>
           <span className='text-flare'>{pct}%</span>
         </div>
       </div>
-
-      <button
-        type='button'
-        onClick={event => {
-          event.stopPropagation()
-          finishRef.current()
-        }}
-        className={`label-caps link-line absolute bottom-6 right-6 text-muted-foreground/70 transition-colors duration-300 hover:text-foreground md:bottom-8 md:right-10 ${
-          fading ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        Skip
-      </button>
     </div>
   )
 }

@@ -14,7 +14,7 @@ import { powerToKardashev } from '@/lib/kardashev'
 import { CRISES, ENDINGS, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
 
 export const GAME_STATE_VERSION = 2
-export const GAME_START_POWER_WATTS = 1e6
+export const GAME_START_POWER_WATTS = 1
 export const STORAGE_KEY = 'umbra:kardashev-game:v1'
 export const ARCHIVE_STORAGE_KEY = 'umbra:kardashev-archive:v1'
 export const STRIKE_DURATION_SEC = 12
@@ -49,6 +49,7 @@ export const getIdeologyLabel = (relations: number): string => {
 }
 
 export const estimateYearFromK = (k: number): number => {
+    if (k < 0) return Math.round(1500 + (k / 0.6) * 500)
     if (k < 0.40) return Math.round(1500 + (k / 0.40) * 260)
     if (k < 0.58) return Math.round(1760 + ((k - 0.40) / 0.18) * 140)
     if (k < 0.732) return Math.round(1900 + ((k - 0.58) / 0.152) * 126)
@@ -89,8 +90,8 @@ export const createInitialState = (): GameState => ({
     dispatches: [
         {
             id: 'init-k0',
-            year: 1500,
-            text: 'K = 0.000 · 1.00 MW. Fire, water, and wind. Before fossil capital or planetary commons, the path is still open.',
+            year: 1000,
+            text: '1 W · K = −0.600. Spark, muscle, and hand tool. Before fossil capital or planetary commons, every single watt begins by hand.',
             tone: 'neutral'
         }
     ],
@@ -200,10 +201,10 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
 
     // Passive ecological pressure during the Great Filter window (Earth / Moon / Mars)
     if (!state.filterCleared && state.relations < -15) {
-        stabilityPerSec -= ((-state.relations - 15) / 85) * 0.004
+        stabilityPerSec -= ((-state.relations - 15) / 85) * 0.0024
     }
     if (!state.filterCleared && classFrictionRate > 0) {
-        stabilityPerSec -= classFrictionRate * 0.015
+        stabilityPerSec -= classFrictionRate * 0.009
     }
     if (state.filterCleared) {
         stabilityPerSec = Math.max(0, stabilityPerSec)
@@ -720,7 +721,11 @@ export const formatPower = (watts: number): string => {
 
 export const formatSurplus = (value: number): string => {
     if (!Number.isFinite(value) || value <= 0) return '0'
-    if (value < 1000) return value < 10 ? value.toFixed(1) : Math.round(value).toLocaleString('en-US')
+    if (value < 1000) {
+        if (value < 10 && Math.abs(value - Math.round(value)) > 1e-6) return value.toFixed(1)
+
+        return Math.round(value).toLocaleString('en-US')
+    }
     if (value < 1e6) return `${(value / 1e3).toFixed(2)}K`
     if (value < 1e9) return `${(value / 1e6).toFixed(2)}M`
     if (value < 1e12) return `${(value / 1e9).toFixed(2)}B`
