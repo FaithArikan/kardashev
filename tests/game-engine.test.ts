@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { kardashevToPower, powerToKardashev } from '@/lib/kardashev'
-import { CRISES, STAGES, UPGRADES } from '@/lib/game/content'
+import { CRISES, NEWS_DISPATCHES, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
 import {
     ascendStage,
     buyUpgrade,
@@ -40,9 +40,19 @@ test('Kardashev math & formatting across cosmic scales', () => {
     assert.ok(Math.abs(kardashevToPower(1.0) - 1e16) < 1)
 
     const init = createInitialState()
-    assert.equal(init.powerWatts, 1e6)
+    assert.equal(init.powerWatts, 1)
+    assert.equal(init.energySurplus, 0)
     assert.equal(init.stability, 100)
-    assert.ok(Math.abs(getDerivedStats(init).kardashev - 0.0) < 1e-9)
+    assert.ok(Math.abs(getDerivedStats(init).kardashev - (-0.6)) < 1e-9)
+
+    // First click literally adds +1 ES and +1 W (1 by 1)
+    const firstClick = clickCelestial(init)
+    assert.equal(firstClick.gainedSurplus, 1)
+    assert.equal(firstClick.gainedPower, 1)
+    assert.equal(firstClick.state.energySurplus, 1)
+    assert.equal(firstClick.state.powerWatts, 2)
+    assert.equal(formatSurplus(firstClick.state.energySurplus), '1')
+    assert.equal(formatPower(firstClick.state.powerWatts), '2 W')
 
     assert.equal(formatPower(500), '500 W')
     assert.equal(formatPower(1.5e4), '15.00 kW')
@@ -167,8 +177,8 @@ function simulatePlaythrough(strategy: 'socialism' | 'barbarism' | 'balanced') {
     let prevStage = state.activeStage
     let stageStartSec = 0
 
-    // Simulate 1.5 clicks/sec in 1-second steps up to 95 minutes max
-    const maxSec = 95 * 60
+    // Simulate 1.5 clicks/sec in 1-second steps up to 240 minutes max
+    const maxSec = 240 * 60
     for (let sec = 0; sec < maxSec; sec++) {
         if (state.ending) break
 
@@ -245,24 +255,24 @@ function simulatePlaythrough(strategy: 'socialism' | 'barbarism' | 'balanced') {
     return { state, stageTimes }
 }
 
-test('Full 30-40 min Socialism playthrough reaches Universal Commons in 28-45 min', () => {
+test('Full 2-hour Socialism playthrough reaches Universal Commons in 105-150 min', () => {
     const { state, stageTimes } = simulatePlaythrough('socialism')
     const mins = state.elapsedSec / 60
     console.log('[SIM socialism]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
 
     assert.equal(state.ending, 'universal-commons')
     assert.ok(getDerivedStats(state).kardashev >= 3.0)
-    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
+    assert.ok(mins >= 105 && mins <= 150, `Expected 105-150 min, got ${mins.toFixed(2)} min`)
 })
 
-test('Full 30-40 min Barbarism playthrough reaches Singularity of Capital in 28-45 min', () => {
+test('Full 2-hour Barbarism playthrough reaches Singularity of Capital in 105-150 min', () => {
     const { state, stageTimes } = simulatePlaythrough('barbarism')
     const mins = state.elapsedSec / 60
     console.log('[SIM barbarism]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
 
     assert.equal(state.ending, 'singularity-of-capital')
     assert.ok(getDerivedStats(state).kardashev >= 3.0)
-    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
+    assert.ok(mins >= 105 && mins <= 150, `Expected 105-150 min, got ${mins.toFixed(2)} min`)
 })
 
 test('Great Filter Collapse & Unfinished Dialectic endings trigger accurately', () => {
@@ -395,14 +405,14 @@ test('Ending Archive persists unlocked endings, best times, and ignores malforme
     assert.deepEqual(deserializeArchive('{bad-json'), {})
 })
 
-test('Balanced mixed playthrough with Class Friction completes in 28-45 min', () => {
+test('Balanced mixed playthrough with Class Friction completes in 105-150 min', () => {
     const { state, stageTimes } = simulatePlaythrough('balanced')
     const mins = state.elapsedSec / 60
     console.log('[SIM balanced]', { totalMin: mins.toFixed(2), ending: state.ending, relations: state.relations, stageTimes })
 
     assert.ok(state.ending !== null && state.ending !== 'great-filter-collapse')
     assert.ok(getDerivedStats(state).kardashev >= 3.0)
-    assert.ok(mins >= 28 && mins <= 45, `Expected 28-45 min, got ${mins.toFixed(2)} min`)
+    assert.ok(mins >= 105 && mins <= 150, `Expected 105-150 min, got ${mins.toFixed(2)} min`)
 })
 
 test('Expropriate & Privatize allow mid-run pivots and reduce Class Friction', () => {
@@ -477,4 +487,49 @@ test('Sun & Black Hole late-game tension: Imperial Overstretch, Coordination Lag
     assert.ok(clicked.state.totalRentSiphoned > 0)
     const ticked = tickGame({ ...createInitialState(), relations: -80, owned: { 'earth-shale': 3 } }, 5)
     assert.ok(ticked.lowestStability < 100)
+})
+
+test('Historical news dispatches cover all stages, trigger once per condition, and respect ideology branches', () => {
+    assert.ok(NEWS_DISPATCHES.length >= 50)
+
+    const uniqueIds = new Set(NEWS_DISPATCHES.map(d => d.id))
+    assert.equal(uniqueIds.size, NEWS_DISPATCHES.length)
+
+    for (const stage of STAGE_ORDER) {
+        assert.ok(NEWS_DISPATCHES.some(d => d.stage === stage), `Expected news dispatches for stage ${stage}`)
+    }
+
+    // Crossing K = -0.45 on Earth with positive relations fires neutral + socialist dispatches, not barbaric
+    let state = {
+        ...createInitialState(),
+        powerWatts: kardashevToPower(-0.44),
+        relations: 10
+    }
+    state = tickGame(state, 1)
+    assert.ok(state.seenDispatches.includes('news-earth-hearth'))
+    assert.ok(state.seenDispatches.includes('news-earth-guild-charter'))
+    assert.equal(state.seenDispatches.includes('news-earth-mill-toll'), false)
+    assert.ok(state.dispatches.some(d => d.id === 'news-earth-guild-charter'))
+
+    // Ticking again does not duplicate already-seen dispatches
+    const countBefore = state.dispatches.length
+    state = tickGame(state, 1)
+    assert.equal(state.dispatches.length, countBefore)
+
+    // Moon dispatches do not fire while still on Earth even if K >= 0.91
+    const highEarth = tickGame({ ...createInitialState(), powerWatts: kardashevToPower(0.92) }, 1)
+    assert.equal(highEarth.seenDispatches.includes('news-moon-shackleton'), false)
+
+    // Moon dispatches fire once activeStage is 'moon'
+    const onMoon = tickGame(
+        {
+            ...createInitialState(),
+            activeStage: 'moon',
+            viewedStage: 'moon',
+            unlockedStages: ['earth', 'moon'],
+            powerWatts: kardashevToPower(0.91)
+        },
+        1
+    )
+    assert.ok(onMoon.seenDispatches.includes('news-moon-shackleton'))
 })

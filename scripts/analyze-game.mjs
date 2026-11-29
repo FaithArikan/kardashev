@@ -70,7 +70,7 @@ function simulate(engine, content, opts) {
         cps,
         useStrike = false,
         buyMode = 'highest-tier', // 'highest-tier' | 'cheapest' | 'smart-roi'
-        maxMin = 180
+        maxMin = 300
     } = opts
 
     let state = engine.createInitialState()

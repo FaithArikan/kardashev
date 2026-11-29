@@ -101,6 +101,18 @@ export interface DispatchEntry {
     tone: DispatchTone
 }
 
+export interface NewsDispatchDef {
+    id: string
+    stage: StageId
+    triggerK: number
+    maxK?: number
+    minRelations?: number
+    maxRelations?: number
+    maxStability?: number
+    tone: DispatchTone
+    text: string
+}
+
 export interface HistoryPoint {
     elapsedSec: number
     k: number
@@ -135,6 +147,7 @@ export interface GameState {
     powerMultiplier: number
     activeCrisisId: string | null
     resolvedCrises: Array<string>
+    seenDispatches: Array<string>
     dispatches: Array<DispatchEntry>
     history: Array<HistoryPoint>
     lastHistorySampleSec: number

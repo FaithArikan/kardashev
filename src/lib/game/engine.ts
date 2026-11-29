@@ -11,7 +11,7 @@ import type {
 } from '@/lib/game/types'
 
 import { powerToKardashev } from '@/lib/kardashev'
-import { CRISES, ENDINGS, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
+import { CRISES, ENDINGS, NEWS_DISPATCHES, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
 
 export const GAME_STATE_VERSION = 2
 export const GAME_START_POWER_WATTS = 1
@@ -22,7 +22,7 @@ export const STRIKE_COOLDOWN_SEC = 45
 export const OVERDRIVE_DURATION_SEC = 12
 export const OVERDRIVE_COOLDOWN_SEC = 45
 const HISTORY_SAMPLE_INTERVAL_SEC = 15
-const MAX_DISPATCHES = 40
+const MAX_DISPATCHES = 60
 
 const clamp = (value: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, value))
@@ -87,6 +87,7 @@ export const createInitialState = (): GameState => ({
     powerMultiplier: 1,
     activeCrisisId: null,
     resolvedCrises: [],
+    seenDispatches: [],
     dispatches: [
         {
             id: 'init-k0',
@@ -201,10 +202,10 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
 
     // Passive ecological pressure during the Great Filter window (Earth / Moon / Mars)
     if (!state.filterCleared && state.relations < -15) {
-        stabilityPerSec -= ((-state.relations - 15) / 85) * 0.0024
+        stabilityPerSec -= ((-state.relations - 15) / 85) * 0.0014
     }
     if (!state.filterCleared && classFrictionRate > 0) {
-        stabilityPerSec -= classFrictionRate * 0.009
+        stabilityPerSec -= classFrictionRate * 0.005
     }
     if (state.filterCleared) {
         stabilityPerSec = Math.max(0, stabilityPerSec)
@@ -254,10 +255,11 @@ const appendDispatch = (
     dispatches: Array<DispatchEntry>,
     k: number,
     text: string,
-    tone: DispatchTone
+    tone: DispatchTone,
+    customId?: string
 ): Array<DispatchEntry> => {
     const entry: DispatchEntry = {
-        id: `${Math.round(k * 10000)}-${dispatches.length + 1}`,
+        id: customId ?? `${Math.round(k * 10000)}-${dispatches.length + 1}`,
         year: estimateYearFromK(k),
         text,
         tone
@@ -649,6 +651,8 @@ export const tickGame = (state: GameState, dtSec: number): GameState => {
     const nextK = powerToKardashev(Math.max(1, nextPowerWatts))
 
     let activeCrisisId: string | null = state.activeCrisisId
+    let dispatches = state.dispatches
+    let seenDispatches = state.seenDispatches
 
     if (!state.ending) {
         const nextCrisis = CRISES.find(c =>
@@ -659,6 +663,23 @@ export const tickGame = (state: GameState, dtSec: number): GameState => {
 
         if (nextCrisis) {
             activeCrisisId = nextCrisis.id
+        }
+
+        for (const item of NEWS_DISPATCHES) {
+            if (seenDispatches.includes(item.id)) continue
+            if (item.stage !== state.activeStage) continue
+            if (nextK < item.triggerK) continue
+            if (item.maxK !== undefined && nextK > item.maxK) continue
+            if (item.minRelations !== undefined && state.relations < item.minRelations) continue
+            if (item.maxRelations !== undefined && state.relations > item.maxRelations) continue
+            if (item.maxStability !== undefined && nextStability > item.maxStability) continue
+
+            if (seenDispatches === state.seenDispatches) {
+                seenDispatches = [...state.seenDispatches]
+            }
+
+            seenDispatches.push(item.id)
+            dispatches = appendDispatch(dispatches, nextK, item.text, item.tone, item.id)
         }
     }
 
@@ -693,6 +714,8 @@ export const tickGame = (state: GameState, dtSec: number): GameState => {
         overdriveRemainingSec: nextOverdriveRem,
         overdriveCooldownSec: nextOverdriveCd,
         activeCrisisId,
+        seenDispatches,
+        dispatches,
         history,
         lastHistorySampleSec
     }
@@ -838,6 +861,7 @@ export const deserializeState = (raw: string | null): GameState | null => {
                 : ['earth'],
             owned: parsed.owned && typeof parsed.owned === 'object' ? parsed.owned : {},
             resolvedCrises: Array.isArray(parsed.resolvedCrises) ? parsed.resolvedCrises : [],
+            seenDispatches: Array.isArray(parsed.seenDispatches) ? parsed.seenDispatches : [],
             dispatches: Array.isArray(parsed.dispatches) && parsed.dispatches.length > 0 ? parsed.dispatches : base.dispatches,
             history: Array.isArray(parsed.history) && parsed.history.length > 0 ? parsed.history : base.history
         }

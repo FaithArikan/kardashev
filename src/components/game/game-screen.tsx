@@ -504,24 +504,28 @@ export const GameScreen: FC = (): ReactNode => {
                                 const unlocked = state.unlockedStages.includes(id)
                                 const viewed = state.viewedStage === id
                                 const isActive = state.activeStage === id
+                                const isNextReady = Boolean(stats.canAscend && stats.nextStage?.id === id)
 
                                 return (
                                     <button
                                         key={id}
                                         type='button'
-                                        disabled={!unlocked}
-                                        onClick={() => onSelectStage(id)}
+                                        disabled={!unlocked && !isNextReady}
+                                        onClick={() => (isNextReady ? onAscend() : onSelectStage(id))}
+                                        title={isNextReady ? `${activeStageDef.nextProjectName} · ${formatSurplus(activeStageDef.ascensionCost)} ES` : undefined}
                                         className={cn(
-                                            'mono-note shrink-0 border px-2 py-0.5 text-[0.58rem] tracking-wider transition-colors md:px-2.5 md:py-1 md:text-[0.62rem]',
-                                            viewed
-                                                ? 'border-flare bg-flare/15 text-flare'
-                                                : unlocked
-                                                    ? 'border-border/70 bg-void/65 text-foreground/80 hover:border-flare/50'
-                                                    : 'cursor-not-allowed border-border/30 bg-void/30 text-muted-foreground/40'
+                                            'mono-note shrink-0 border px-2 py-0.5 text-[0.58rem] tracking-wider transition-all md:px-2.5 md:py-1 md:text-[0.62rem]',
+                                            isNextReady
+                                                ? 'animate-pulse border-flare bg-flare/15 text-flare hover:bg-flare/25'
+                                                : viewed
+                                                    ? 'border-flare bg-flare/15 text-flare'
+                                                    : unlocked
+                                                        ? 'border-border/70 bg-void/65 text-foreground/80 hover:border-flare/50'
+                                                        : 'cursor-not-allowed border-border/30 bg-void/30 text-muted-foreground/40'
                                         )}
                                     >
                                         {def.roman}. {def.name}
-                                        {isActive && ' ·'}
+                                        {isActive ? ' ·' : isNextReady ? ' ↑' : ''}
                                     </button>
                                 )
                             })}
@@ -816,7 +820,7 @@ export const GameScreen: FC = (): ReactNode => {
                         >
                             {historyOpen && (
                                 <div className='max-h-36 space-y-1.5 overflow-y-auto border-b border-border/50 px-3.5 py-2.5'>
-                                    {state.dispatches.slice(1, 14).map(d => (
+                                    {state.dispatches.slice(1, 30).map(d => (
                                         <p
                                             key={d.id}
                                             className={cn(
