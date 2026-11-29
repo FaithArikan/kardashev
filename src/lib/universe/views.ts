@@ -100,10 +100,9 @@ export const VIEWS: Record<ViewKey, ViewDefinition> = {
             streak: 0.45
         },
         compact: {
-            distance: 8.6,
             shiftX: 0,
-            shiftY: 0.28,
-            fov: 66
+            shiftY: 0.39,
+            fov: 58
         }
     },
     // Work: smaller and quiet in the upper right

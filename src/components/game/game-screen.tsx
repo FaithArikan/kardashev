@@ -492,12 +492,12 @@ export const GameScreen: FC = (): ReactNode => {
             </div>
 
             <div className='relative z-10 flex h-full w-full flex-col md:flex-row'>
-                <section className='relative flex h-[44svh] w-full flex-col justify-between px-5 pb-3 pt-16 md:h-full md:w-[62%] md:px-10 md:pb-7 md:pt-20'>
-                    <div className='pointer-events-none flex flex-col gap-3'>
+                <section className='relative flex h-[56svh] w-full flex-col justify-between px-3.5 pb-2 pt-12 md:h-full md:w-[62%] md:px-10 md:pb-7 md:pt-20'>
+                    <div className='pointer-events-none flex flex-col gap-1.5 md:gap-3'>
                         {/* Celestial Stage Ribbon */}
                         <div
                             data-game-ui='true'
-                            className='pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2'
+                            className='pointer-events-auto flex flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2 md:flex-wrap md:overflow-visible'
                         >
                             {STAGE_ORDER.map(id => {
                                 const def = STAGES[id]
@@ -512,7 +512,7 @@ export const GameScreen: FC = (): ReactNode => {
                                         disabled={!unlocked}
                                         onClick={() => onSelectStage(id)}
                                         className={cn(
-                                            'mono-note border px-2.5 py-1 text-[0.62rem] tracking-wider transition-colors',
+                                            'mono-note shrink-0 border px-2 py-0.5 text-[0.58rem] tracking-wider transition-colors md:px-2.5 md:py-1 md:text-[0.62rem]',
                                             viewed
                                                 ? 'border-flare bg-flare/15 text-flare'
                                                 : unlocked
@@ -528,17 +528,17 @@ export const GameScreen: FC = (): ReactNode => {
                         </div>
 
                         {/* Giant K Readout */}
-                        <div className='flex flex-wrap items-baseline gap-x-6 gap-y-1'>
+                        <div className='flex flex-wrap items-baseline gap-x-4 gap-y-0.5 md:gap-x-6 md:gap-y-1'>
                             <div>
-                                <p className='label-caps text-[0.58rem] text-muted-foreground'>
+                                <p className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.58rem]'>
                                     Kardashev Index · {viewedStageDef.name}
                                 </p>
-                                <h1 className='display-serif tabular-nums text-[clamp(2.4rem,6vw,5.4rem)] leading-[0.95] text-foreground'>
+                                <h1 className='display-serif tabular-nums text-[1.75rem] leading-none text-foreground md:text-[clamp(2.4rem,6vw,5.4rem)] md:leading-[0.95]'>
                                     K {fullK}
                                 </h1>
                             </div>
 
-                            <div className='flex flex-wrap items-center gap-x-5 gap-y-1 text-xs'>
+                            <div className='flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[0.68rem] md:gap-x-5 md:gap-y-1 md:text-xs'>
                                 <div>
                                     <InfoTip
                                         label='Output'
@@ -600,28 +600,28 @@ export const GameScreen: FC = (): ReactNode => {
                     )}
 
                     {/* Bottom-Left Gauges & Historical Dispatch */}
-                    <div className='pointer-events-none space-y-2.5'>
-                        <div className='grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2'>
+                    <div className='pointer-events-none space-y-1.5 md:space-y-2.5'>
+                        <div className='grid max-w-xl grid-cols-2 gap-1.5 sm:gap-3'>
                             {/* Relations of Production Gauge */}
-                            <div className='border border-border/60 bg-void/65 px-3.5 py-2.5 backdrop-blur-sm'>
-                                <div className='flex items-baseline justify-between gap-2'>
+                            <div className='border border-border/60 bg-void/50 px-2.5 py-1.5 backdrop-blur-sm md:bg-void/65 md:px-3.5 md:py-2.5'>
+                                <div className='flex items-baseline justify-between gap-1.5 md:gap-2'>
                                     <InfoTip
                                         label='Relations'
                                         tip='Production relations (−100 Barbarism ↔ +100 Socialism). Shapes drag, multipliers, and your Type III ending.'
                                         align='left'
                                         position='top'
-                                        className='label-caps text-[0.56rem] text-muted-foreground'
+                                        className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.56rem]'
                                     />
                                     <span
                                         className={cn(
-                                            'mono-note text-[0.65rem]',
+                                            'mono-note truncate text-[0.58rem] md:text-[0.65rem]',
                                             isSocialist ? 'text-flare' : isBarbaric ? 'text-ember' : 'text-foreground/80'
                                         )}
                                     >
                                         {stats.ideologyLabel} ({state.relations > 0 ? `+${Math.round(state.relations)}` : Math.round(state.relations)})
                                     </span>
                                 </div>
-                                <div className='relative mt-2 h-1 w-full bg-foreground/10'>
+                                <div className='relative mt-1.5 h-1 w-full bg-foreground/10 md:mt-2'>
                                     <div className='absolute left-1/2 top-0 h-full w-px bg-foreground/30' />
                                     <div
                                         style={{ left: `${relationsPercent}%` }}
@@ -631,7 +631,7 @@ export const GameScreen: FC = (): ReactNode => {
                                         )}
                                     />
                                 </div>
-                                <div className='mt-1 flex justify-between font-mono text-[0.55rem] text-muted-foreground'>
+                                <div className='mt-1 hidden justify-between font-mono text-[0.55rem] text-muted-foreground sm:flex'>
                                     <span>Barbarism</span>
                                     {stats.classFrictionRate > 0 && (
                                         <InfoTip
@@ -656,15 +656,15 @@ export const GameScreen: FC = (): ReactNode => {
                                 const overstretchPct = Math.round(stats.imperialOverstretchRate * 100)
 
                                 return (
-                                    <div className='border border-border/60 bg-void/65 px-3.5 py-2.5 backdrop-blur-sm'>
-                                        <div className='flex items-baseline justify-between gap-2'>
+                                    <div className='border border-border/60 bg-void/50 px-2.5 py-1.5 backdrop-blur-sm md:bg-void/65 md:px-3.5 md:py-2.5'>
+                                        <div className='flex items-baseline justify-between gap-1.5 md:gap-2'>
                                             {isLateSocialism ? (
                                                 <InfoTip
                                                     label='Galactic Coordination'
                                                     tip={`Across light-years, coordinating stellar commons requires ${stats.coordinationTargetSolidarity} Solidarity. Below target, Relativistic Lag slows ES/s (halted by General Strike).`}
                                                     align='left'
                                                     position='top'
-                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                    className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.56rem]'
                                                 />
                                             ) : isLateBarbarism ? (
                                                 <InfoTip
@@ -672,7 +672,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                     tip='Ruling stellar monopolies causes up to 22% ES/s bureaucratic & rebellion drag. Suppress it with Market Overdrive or halt it with General Strike.'
                                                     align='left'
                                                     position='top'
-                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                    className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.56rem]'
                                                 />
                                             ) : (
                                                 <InfoTip
@@ -680,14 +680,14 @@ export const GameScreen: FC = (): ReactNode => {
                                                     tip='Planetary survival during the Great Filter (Earth → Mars). Reaching 0% ends the run in collapse. Permanently secured at the Sun or via Martian Councils (R ≥ +20).'
                                                     align='left'
                                                     position='top'
-                                                    className='label-caps text-[0.56rem] text-muted-foreground'
+                                                    className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.56rem]'
                                                 />
                                             )}
 
                                             <div className='flex items-baseline gap-1.5'>
                                                 <span
                                                     className={cn(
-                                                        'mono-note text-[0.65rem]',
+                                                        'mono-note text-[0.58rem] md:text-[0.65rem]',
                                                         isLateSocialism
                                                             ? stats.coordinationLagRate > 0 ? 'text-ember' : 'text-flare'
                                                             : isLateBarbarism
@@ -720,7 +720,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                 )}
                                             </div>
                                         </div>
-                                        <div className='mt-2 h-1 w-full bg-foreground/10'>
+                                        <div className='mt-1.5 h-1 w-full bg-foreground/10 md:mt-2'>
                                             <div
                                                 style={{
                                                     width: `${isLateSocialism
@@ -745,7 +745,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                 )}
                                             />
                                         </div>
-                                        <div className='mt-1 flex justify-between gap-2 font-mono text-[0.55rem] text-muted-foreground'>
+                                        <div className='mt-1 hidden justify-between gap-2 font-mono text-[0.55rem] text-muted-foreground sm:flex'>
                                             <span className='min-w-0'>
                                                 {stats.collapseEtaSec !== null ? (
                                                     <InfoTip
@@ -812,7 +812,7 @@ export const GameScreen: FC = (): ReactNode => {
                         {/* Historical Dispatch Ticker */}
                         <div
                             data-game-ui='true'
-                            className='pointer-events-auto max-w-xl border border-border/60 bg-void/70 backdrop-blur-sm'
+                            className='pointer-events-auto max-w-xl border border-border/60 bg-void/55 backdrop-blur-sm md:bg-void/70'
                         >
                             {historyOpen && (
                                 <div className='max-h-36 space-y-1.5 overflow-y-auto border-b border-border/50 px-3.5 py-2.5'>
@@ -836,11 +836,11 @@ export const GameScreen: FC = (): ReactNode => {
                             <button
                                 type='button'
                                 onClick={() => setHistoryOpen(v => !v)}
-                                className='flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left'
+                                className='flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left md:gap-3 md:px-3.5 md:py-2'
                             >
                                 <span
                                     className={cn(
-                                        'mono-note truncate text-[0.68rem]',
+                                        'mono-note truncate text-[0.6rem] md:text-[0.68rem]',
                                         state.dispatches[0]?.tone === 'socialism'
                                             ? 'text-flare'
                                             : state.dispatches[0]?.tone === 'barbarism' || state.dispatches[0]?.tone === 'warning'
@@ -862,24 +862,24 @@ export const GameScreen: FC = (): ReactNode => {
 
                 <aside
                     data-game-ui='true'
-                    className='flex h-[56svh] w-full flex-col border-t border-border/70 bg-void/80 backdrop-blur-md md:h-full md:w-[38%] md:border-l md:border-t-0 md:pt-16'
+                    className='flex h-[44svh] w-full flex-col border-t border-border/70 bg-void/80 backdrop-blur-md md:h-full md:w-[38%] md:border-l md:border-t-0 md:pt-16'
                 >
                     {/* Active Stage Header & Ascension Project */}
-                    <div className='border-b border-border/60 px-5 py-4'>
+                    <div className='border-b border-border/60 px-4 py-2.5 md:px-5 md:py-4'>
                         <div className='flex items-baseline justify-between gap-2'>
-                            <h2 className='display-serif text-2xl text-foreground'>
+                            <h2 className='display-serif text-lg text-foreground md:text-2xl'>
                                 {activeStageDef.roman}. {activeStageDef.name}
                             </h2>
-                            <span className='mono-note text-[0.65rem] text-muted-foreground'>
+                            <span className='mono-note text-[0.62rem] text-muted-foreground md:text-[0.65rem]'>
                                 Target K {activeStageDef.targetK.toFixed(2)}
                             </span>
                         </div>
-                        <p className='mt-1 text-xs leading-relaxed text-muted-foreground'>
+                        <p className='mt-1 hidden text-xs leading-relaxed text-muted-foreground md:block'>
                             {activeStageDef.epigraph}
                         </p>
 
                         {/* Stage Progress Bar */}
-                        <div className='mt-3 h-1 w-full bg-foreground/10'>
+                        <div className='mt-2 h-1 w-full bg-foreground/10 md:mt-3'>
                             <div
                                 style={{ width: `${stats.stageProgress * 100}%` }}
                                 className='h-full bg-flare transition-all duration-300'
@@ -893,21 +893,21 @@ export const GameScreen: FC = (): ReactNode => {
                                 disabled={!stats.canAscend}
                                 onClick={onAscend}
                                 className={cn(
-                                    'mt-3 flex w-full items-center justify-between border px-3.5 py-2.5 text-left transition-all duration-300',
+                                    'mt-2 flex w-full items-center justify-between border px-3 py-1.5 text-left transition-all duration-300 md:mt-3 md:px-3.5 md:py-2.5',
                                     stats.canAscend
                                         ? 'animate-pulse border-flare bg-flare/15 text-flare hover:bg-flare/25'
                                         : 'cursor-not-allowed border-border/60 bg-void/50 text-muted-foreground'
                                 )}
                             >
                                 <div>
-                                    <span className='label-caps block text-[0.58rem]'>
+                                    <span className='label-caps block text-[0.54rem] md:text-[0.58rem]'>
                                         {stats.canAscend ? 'Ready for Transition' : `Next Body · ${stats.nextStage.name}`}
                                     </span>
-                                    <span className='mono-note text-xs'>
+                                    <span className='mono-note text-[0.7rem] md:text-xs'>
                                         {activeStageDef.nextProjectName}
                                     </span>
                                 </div>
-                                <div className='text-right font-mono text-[0.65rem]'>
+                                <div className='text-right font-mono text-[0.6rem] md:text-[0.65rem]'>
                                     <div>K ≥ {activeStageDef.targetK.toFixed(2)}</div>
                                     <div>{formatSurplus(activeStageDef.ascensionCost)} ES</div>
                                 </div>
@@ -915,7 +915,7 @@ export const GameScreen: FC = (): ReactNode => {
                         )}
 
                         {/* Dialectical Tactical Actions: General Strike vs. Deregulation Overdrive */}
-                        <div className='mt-3 grid grid-cols-2 gap-2'>
+                        <div className='mt-2 grid grid-cols-2 gap-1.5 md:mt-3 md:gap-2'>
                             <div>
                                 <button
                                     type='button'
@@ -923,7 +923,7 @@ export const GameScreen: FC = (): ReactNode => {
                                     onClick={onStrike}
                                     title='Instant +4 Relations & +6 Solidarity. For 12s: +0.85 Sol/s, +0.14%/s Stability, and halts Capital Rent, Capital Flight & Class Friction.'
                                     className={cn(
-                                        'mono-note w-full border px-2.5 py-1.5 text-left text-[0.62rem] leading-snug transition-colors',
+                                        'mono-note w-full border px-2 py-1 text-left text-[0.6rem] leading-snug transition-colors md:px-2.5 md:py-1.5 md:text-[0.62rem]',
                                         state.strikeRemainingSec > 0
                                             ? 'border-flare bg-flare/20 text-flare'
                                             : state.strikeCooldownSec > 0 || state.overdriveRemainingSec > 0
@@ -938,7 +938,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                 ? `General Strike (${Math.ceil(state.strikeCooldownSec)}s)`
                                                 : 'General Strike'}
                                     </span>
-                                    <span className='block text-[0.55rem] text-muted-foreground'>
+                                    <span className='hidden text-[0.55rem] text-muted-foreground sm:block'>
                                         {STRIKE_DURATION_SEC}s · +Sol, +Stab · Halts Rent/Flight/Friction
                                     </span>
                                 </button>
@@ -966,7 +966,7 @@ export const GameScreen: FC = (): ReactNode => {
                                     onClick={onOverdrive}
                                     title='Instant −4 Relations & −4 Solidarity. For 12s: +65% ES/s, +45% W/s, +35% Clicks, −0.22%/s Stability, −0.35 Sol/s.'
                                     className={cn(
-                                        'mono-note w-full border px-2.5 py-1.5 text-left text-[0.62rem] leading-snug transition-colors',
+                                        'mono-note w-full border px-2 py-1 text-left text-[0.6rem] leading-snug transition-colors md:px-2.5 md:py-1.5 md:text-[0.62rem]',
                                         state.overdriveRemainingSec > 0
                                             ? 'border-ember bg-ember/20 text-ember'
                                             : state.overdriveCooldownSec > 0 || state.strikeRemainingSec > 0
@@ -981,7 +981,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                 ? `Market Overdrive (${Math.ceil(state.overdriveCooldownSec)}s)`
                                                 : 'Market Overdrive'}
                                     </span>
-                                    <span className='block text-[0.55rem] text-muted-foreground'>
+                                    <span className='hidden text-[0.55rem] text-muted-foreground sm:block'>
                                         {OVERDRIVE_DURATION_SEC}s · +65% ES, +45% W · −Stab, −Sol
                                     </span>
                                 </button>
