@@ -3,7 +3,8 @@ import type { Alignment, EndingArchive, EndingId, GameState, StageId } from '@/l
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown, Award, X } from 'lucide-react'
-import { assetUrl, cn } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+import { EndingIllustration } from '@/components/game/ending-illustration'
 import { isAllowedHost } from '@/lib/game/host-guard'
 import { UmbraLink } from '@/components/generals/umbra-link'
 import { setBoost, setCameraOverride, subscribeFrame } from '@/lib/universe/store'
@@ -1322,11 +1323,7 @@ export const GameScreen: FC = (): ReactNode => {
                             {endingDef.subtitle}
                         </p>
 
-                        <img
-                            src={assetUrl(`/images/endings/${endingDef.id}.png`)}
-                            alt={endingDef.title}
-                            className='mt-4 aspect-video w-full border border-border/60 object-cover'
-                        />
+                        <EndingIllustration endingId={endingDef.id} className='mt-4' />
 
                         <p className='mt-4 text-sm leading-relaxed text-foreground/85'>
                             {endingDef.epitaph}
@@ -1480,11 +1477,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                     <h3 className='display-serif mt-1 text-xl text-foreground'>
                                                         {def.title}
                                                     </h3>
-                                                    <img
-                                                        src={assetUrl(`/images/endings/${id}.png`)}
-                                                        alt={def.title}
-                                                        className='mt-2.5 aspect-video w-full border border-border/50 object-cover'
-                                                    />
+                                                    <EndingIllustration endingId={id} compact className='mt-2.5' />
                                                     <p className='mt-2.5 font-serif italic text-xs text-foreground/75'>
                                                         {def.quote}
                                                     </p>
