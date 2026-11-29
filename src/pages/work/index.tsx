@@ -45,16 +45,14 @@ The work is being put back in order. Please look again in a moment.
 export const getStaticProps: GetStaticProps<WorkProps> = async () => {
 try {
 return {
-props: { projects: await getProjects() },
-revalidate: 60
+props: { projects: await getProjects() }
 }
 }
 catch (error) {
 console.error('Work could not be loaded:', error)
 
 return {
-props: { projects: [] },
-revalidate: 30
+props: { projects: [] }
 }
 }
 }

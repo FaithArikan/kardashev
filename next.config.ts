@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
-output: 'standalone',
+output: 'export',
 poweredByHeader: false,
 devIndicators: false,
 typescript: {
@@ -9,12 +9,7 @@ ignoreBuildErrors: true
 },
 productionBrowserSourceMaps: false,
 images: {
-remotePatterns: [
-{
-protocol: 'https',
-hostname: '**.cdn.modulify.website'
-}
-]
+unoptimized: true
 },
 experimental: {
 optimizePackageImports: ['lucide-react'],

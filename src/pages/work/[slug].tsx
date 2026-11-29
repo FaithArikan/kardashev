@@ -147,13 +147,13 @@ const slugs = await getProjectSlugs()
 
 return {
 paths: slugs.map(slug => ({ params: { slug } })),
-fallback: 'blocking'
+fallback: false
 }
 }
 catch (error) {
 console.error('Project paths could not be loaded:', error)
 
-return { paths: [], fallback: 'blocking' }
+return { paths: [], fallback: false }
 }
 }
 
@@ -165,17 +165,16 @@ if (!slug) return { notFound: true }
 try {
 const result = await getProjectWithNext(slug)
 
-if (!result) return { notFound: true, revalidate: 60 }
+if (!result) return { notFound: true }
 
 return {
-props: { project: result.project, next: result.next },
-revalidate: 60
+props: { project: result.project, next: result.next }
 }
 }
 catch (error) {
 console.error(`Project "${slug}" could not be loaded:`, error)
 
-return { notFound: true, revalidate: 10 }
+return { notFound: true }
 }
 }
 
