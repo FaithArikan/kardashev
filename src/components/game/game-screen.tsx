@@ -77,6 +77,8 @@ interface ClickPulseText {
 
 type FilterTab = 'all' | 'socialism' | 'barbarism'
 
+const POPUP_CLICK_GUARD_MS = 1200
+
 export const GameScreen: FC = (): ReactNode => {
     const [state, setState] = useState<GameState>(() => createInitialState())
     const [filter, setFilter] = useState<FilterTab>('all')
@@ -88,6 +90,7 @@ export const GameScreen: FC = (): ReactNode => {
     const [pulses, setPulses] = useState<Array<ClickPulseText>>([])
     const [purchasedFlash, setPurchasedFlash] = useState<Record<string, number>>({})
     const [newUpgradeIds, setNewUpgradeIds] = useState<Record<string, boolean>>({})
+    const [unlockedPopupKey, setUnlockedPopupKey] = useState<string | null>(null)
 
     const stateRef = useRef<GameState>(state)
     const audioRef = useRef<GameAudio | null>(null)
@@ -271,6 +274,25 @@ export const GameScreen: FC = (): ReactNode => {
     )
 
     const endingDef = state.ending && !state.endingDismissed ? ENDINGS[state.ending] : null
+    const activePopupKey = endingDef
+        ? `ending:${endingDef.id}`
+        : activeCrisis
+            ? `crisis:${activeCrisis.id}`
+            : null
+    const popupReady = activePopupKey !== null && unlockedPopupKey === activePopupKey
+
+    useEffect(() => {
+        if (!activePopupKey) {
+            setUnlockedPopupKey(null)
+            return
+        }
+
+        const timer = window.setTimeout(() => {
+            setUnlockedPopupKey(activePopupKey)
+        }, POPUP_CLICK_GUARD_MS)
+
+        return () => window.clearTimeout(timer)
+    }, [activePopupKey])
 
     // Live browser tab title: always shows Socialism or Barbarism + live K & (!) alert
     useEffect(() => {
@@ -439,6 +461,8 @@ export const GameScreen: FC = (): ReactNode => {
     }
 
     const onResolveCrisis = (choiceIndex: number): void => {
+        if (!popupReady) return
+
         const next = resolveCrisis(stateRef.current, choiceIndex)
 
         commitState(next, true)
@@ -1254,9 +1278,16 @@ export const GameScreen: FC = (): ReactNode => {
                     className='fixed inset-0 z-50 flex items-center justify-center bg-void/80 p-4 backdrop-blur-md'
                 >
                     <div className='w-full max-w-lg border border-flare/60 bg-void/95 p-7 md:p-9'>
-                        <p className='label-caps text-[0.62rem] text-flare'>
-                            Historical Juncture · {activeCrisis.yearLabel}
-                        </p>
+                        <div className='flex items-center justify-between gap-2'>
+                            <p className='label-caps text-[0.62rem] text-flare'>
+                                Historical Juncture · {activeCrisis.yearLabel}
+                            </p>
+                            {!popupReady && (
+                                <span className='mono-note text-[0.58rem] text-muted-foreground/80'>
+                                    Unlocking choices…
+                                </span>
+                            )}
+                        </div>
                         <h3 className='display-serif mt-2 text-3xl text-foreground'>
                             {activeCrisis.title}
                         </h3>
@@ -1272,12 +1303,16 @@ export const GameScreen: FC = (): ReactNode => {
                                     <button
                                         key={choice.id}
                                         type='button'
+                                        disabled={!popupReady}
                                         onClick={() => onResolveCrisis(idx)}
                                         className={cn(
-                                            'flex w-full flex-col gap-1 border p-4 text-left transition-colors',
-                                            isSoc
-                                                ? 'border-flare/45 hover:border-flare hover:bg-flare/10'
-                                                : 'border-ember/45 hover:border-ember hover:bg-ember/10'
+                                            'flex w-full flex-col gap-1 border p-4 text-left transition-all',
+                                            !popupReady
+                                                ? 'cursor-not-allowed opacity-50'
+                                                : isSoc
+                                                    ? 'border-flare/45 hover:border-flare hover:bg-flare/10'
+                                                    : 'border-ember/45 hover:border-ember hover:bg-ember/10',
+                                            !popupReady && (isSoc ? 'border-flare/30' : 'border-ember/30')
                                         )}
                                     >
                                         <span className={cn('font-medium text-sm', isSoc ? 'text-flare' : 'text-ember')}>
@@ -1388,8 +1423,15 @@ export const GameScreen: FC = (): ReactNode => {
                             <div className='flex flex-wrap items-center gap-3'>
                                 <button
                                     type='button'
-                                    onClick={() => commitState(createInitialState(), true)}
-                                    className='label-caps border border-flare bg-flare/15 px-5 py-2.5 text-[0.65rem] text-flare transition-colors hover:bg-flare/25'
+                                    disabled={!popupReady}
+                                    onClick={() => {
+                                        if (!popupReady) return
+                                        commitState(createInitialState(), true)
+                                    }}
+                                    className={cn(
+                                        'label-caps border border-flare bg-flare/15 px-5 py-2.5 text-[0.65rem] text-flare transition-all',
+                                        !popupReady ? 'cursor-not-allowed opacity-50' : 'hover:bg-flare/25'
+                                    )}
                                 >
                                     Begin New History
                                 </button>
@@ -1397,8 +1439,15 @@ export const GameScreen: FC = (): ReactNode => {
                                 {endingDef.id !== 'great-filter-collapse' && (
                                     <button
                                         type='button'
-                                        onClick={() => commitState(dismissEnding(stateRef.current), true)}
-                                        className='label-caps border border-border px-5 py-2.5 text-[0.65rem] text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground'
+                                        disabled={!popupReady}
+                                        onClick={() => {
+                                            if (!popupReady) return
+                                            commitState(dismissEnding(stateRef.current), true)
+                                        }}
+                                        className={cn(
+                                            'label-caps border border-border px-5 py-2.5 text-[0.65rem] text-muted-foreground transition-all',
+                                            !popupReady ? 'cursor-not-allowed opacity-50' : 'hover:border-foreground/50 hover:text-foreground'
+                                        )}
                                     >
                                         Inspect Cosmos
                                     </button>
