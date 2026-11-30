@@ -681,16 +681,17 @@ export const createCelestialScene = (
         const earthDanger = THREE.MathUtils.clamp((55 - bridge.stability) / 55, 0, 1)
         earthAtmoMat.uniforms.uColor.value.copy(earthAtmoHealthyColor).lerp(earthAtmoCriticalColor, earthDanger)
         earthMat.uniforms.uAccentColor.value.copy(earthPulseHealthyColor).lerp(earthAtmoCriticalColor, earthDanger)
-        earthRing1.visible = earthCount >= 3
-        earthRing2.visible = earthCount >= 7
+        const earthOrbitCount = bridge.upgradeCounts['earth-four-day'] ?? 0
+        earthRing1.visible = earthOrbitCount >= 1
+        earthRing2.visible = earthOrbitCount >= 5
         earthRing1.rotation.y += dt * 0.08
         earthRing2.rotation.y -= dt * 0.06
 
         // Moon uniforms & structures
-        const moonCount = bridge.structureCounts.moon ?? 0
+        const moonOrbitCount = bridge.upgradeCounts['moon-toll-sats'] ?? 0
         moonMat.uniforms.uClickPulse.value = pulse
         moonMat.uniforms.uTime.value = simTime
-        moonRing.visible = moonCount >= 2
+        moonRing.visible = moonOrbitCount >= 1
         moonRing.rotation.y += dt * 0.09
         const beamActive = (bridge.upgradeCounts['moon-free-beam'] ?? 0) > 0 || (bridge.upgradeCounts['moon-toll-sats'] ?? 0) > 0
         moonBeam.visible = beamActive
@@ -704,13 +705,14 @@ export const createCelestialScene = (
 
         // Mars uniforms & structures
         const marsCount = bridge.structureCounts.mars ?? 0
+        const marsOrbitCount = (bridge.upgradeCounts['mars-orbital-security'] ?? 0) + (bridge.upgradeCounts['mars-soletta'] ?? 0)
         marsMat.uniforms.uClickPulse.value = pulse
         marsMat.uniforms.uTime.value = simTime
         marsMat.uniforms.uStability.value = bridge.stability
         marsMat.uniforms.uRelationsNorm.value = relNorm
         marsMat.uniforms.uNightLights.value = Math.min(1.6, marsCount * 0.09)
         marsAtmoMat.uniforms.uClickPulse.value = pulse
-        marsRing.visible = marsCount >= 3
+        marsRing.visible = marsOrbitCount >= 1
         marsRing.rotation.y -= dt * 0.07
 
         // Sun uniforms, solar flares & Dyson Swarm

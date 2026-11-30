@@ -459,25 +459,6 @@ interface UpgradeBatch {
     lastPulseActive: boolean
 }
 
-interface ShellSwarmSpec {
-    file: string
-    maxTotal: number
-    baseRadius: number
-    radiusSpan: number
-    scale: number
-    speed: number
-    spreadTilt: number
-    countMultiplier: number
-}
-
-interface ShellSwarmBinding {
-    stage: StageId
-    mount: THREE.Group
-    shells: Array<{ group: THREE.Group; mesh: THREE.InstancedMesh; speed: number }>
-    maxTotal: number
-    lastCount: number
-}
-
 const ALL_SPECS: ReadonlyArray<UpgradeModelSpec> = Object.values(UPGRADE_MODEL_MANIFEST)
 
 const SPECS_BY_STAGE: Record<StageId, Array<UpgradeModelSpec>> = {
@@ -498,60 +479,6 @@ const BODY_RADII: Partial<Record<StageId, number>> = {
     mars: 1.95
 }
 
-// Orbital swarm shells per stage (static instance matrices, rotated via parent group)
-const STAGE_SWARM_SPECS: Record<StageId, ShellSwarmSpec> = {
-    earth: {
-        file: 'swarm__micro-relay-sat.glb',
-        maxTotal: 180,
-        baseRadius: 2.62,
-        radiusSpan: 0.65,
-        scale: 0.062,
-        speed: 0.24,
-        spreadTilt: 0.78,
-        countMultiplier: 1
-    },
-    moon: {
-        file: 'swarm__micro-relay-sat.glb',
-        maxTotal: 150,
-        baseRadius: 2.04,
-        radiusSpan: 0.45,
-        scale: 0.056,
-        speed: 0.28,
-        spreadTilt: 0.68,
-        countMultiplier: 1
-    },
-    mars: {
-        file: 'swarm__micro-relay-sat.glb',
-        maxTotal: 180,
-        baseRadius: 2.38,
-        radiusSpan: 0.58,
-        scale: 0.058,
-        speed: 0.25,
-        spreadTilt: 0.72,
-        countMultiplier: 1
-    },
-    sun: {
-        file: 'swarm__dyson-mirror-unit.glb',
-        maxTotal: 360,
-        baseRadius: 3.18,
-        radiusSpan: 1.15,
-        scale: 0.068,
-        speed: 0.18,
-        spreadTilt: 0.95,
-        countMultiplier: 2
-    },
-    blackhole: {
-        file: 'swarm__dyson-mirror-unit.glb',
-        maxTotal: 360,
-        baseRadius: 6.15,
-        radiusSpan: 2.85,
-        scale: 0.135,
-        speed: 0.19,
-        spreadTilt: 0.52,
-        countMultiplier: 2
-    }
-}
-
 const SPAWN_DURATION = 0.55
 const GOLDEN_ANGLE = 2.39996323
 const UP_VEC = new THREE.Vector3(0, 1, 0)
@@ -559,20 +486,22 @@ const UP_VEC = new THREE.Vector3(0, 1, 0)
 const MAX_3D_SURFACE_PER_UPGRADE = 64
 const MAX_3D_ORBIT_PER_UPGRADE = 96
 
-// Inland [u, v] points sampled from earth.jpg (excluding oceans and poles)
+// Inland [u, v] points sampled from earth.jpg (excluding oceans and poles).
+// First 12 entries are on the front-facing hemisphere (z > 0) so each Earth surface
+// upgrade's first purchase spawns visibly in front of the camera.
 const EARTH_LAND_UVS: ReadonlyArray<readonly [number, number]> = [
-    [0.5674, 0.2559], [0.9111, 0.6855], [0.3135, 0.6543], [0.1650, 0.2559],
-    [0.5596, 0.6699], [0.8252, 0.3262], [0.4736, 0.4512], [0.6260, 0.4668],
-    [0.7002, 0.3105], [0.2939, 0.4590], [0.3018, 0.2402], [0.3916, 0.5371],
-    [0.8486, 0.1543], [0.8174, 0.4980], [0.0635, 0.1465], [0.5479, 0.5137],
-    [0.2197, 0.3809], [0.6729, 0.1621], [0.8252, 0.6543], [0.5361, 0.3809],
-    [0.6260, 0.3418], [0.4854, 0.2793], [0.7666, 0.2402], [0.7705, 0.3965],
-    [0.6025, 0.5762], [0.3018, 0.7715], [0.3330, 0.5449], [0.5361, 0.1543],
-    [0.8760, 0.5996], [0.7158, 0.4121], [0.2354, 0.2793], [0.5791, 0.4355],
-    [0.3643, 0.6230], [0.8604, 0.2480], [0.6533, 0.2559], [0.2158, 0.1934],
-    [0.4658, 0.3652], [0.5791, 0.3496], [0.7510, 0.3184], [0.1416, 0.1777],
-    [0.5166, 0.4512], [0.7080, 0.2324], [0.5439, 0.5918], [0.2939, 0.5371],
-    [0.6104, 0.2012], [0.1924, 0.3184], [0.7510, 0.1621], [0.5205, 0.2246]
+    [0.2939, 0.4590], [0.3135, 0.6543], [0.3916, 0.5371], [0.3018, 0.2402],
+    [0.4736, 0.4512], [0.2197, 0.3809], [0.3330, 0.5449], [0.2354, 0.2793],
+    [0.3643, 0.6230], [0.4658, 0.3652], [0.2939, 0.5371], [0.1924, 0.3184],
+    [0.1650, 0.2559], [0.3018, 0.7715], [0.2158, 0.1934], [0.1416, 0.1777],
+    [0.0635, 0.1465], [0.4854, 0.2793], [0.5674, 0.2559], [0.9111, 0.6855],
+    [0.5596, 0.6699], [0.8252, 0.3262], [0.6260, 0.4668], [0.7002, 0.3105],
+    [0.8486, 0.1543], [0.8174, 0.4980], [0.5479, 0.5137], [0.6729, 0.1621],
+    [0.8252, 0.6543], [0.5361, 0.3809], [0.6260, 0.3418], [0.7666, 0.2402],
+    [0.7705, 0.3965], [0.6025, 0.5762], [0.5361, 0.1543], [0.8760, 0.5996],
+    [0.7158, 0.4121], [0.5791, 0.4355], [0.8604, 0.2480], [0.6533, 0.2559],
+    [0.5791, 0.3496], [0.7510, 0.3184], [0.5166, 0.4512], [0.7080, 0.2324],
+    [0.5439, 0.5918], [0.6104, 0.2012], [0.7510, 0.1621], [0.5205, 0.2246]
 ]
 
 // Precompute deterministic per-stage slot order so surface/orbit points never collide
@@ -622,15 +551,6 @@ const ownedToHeroCount = (owned: number, placement: 'surface' | 'orbit'): number
     if (owned <= linearLimit) return owned
     const extra = Math.floor(Math.log2(owned - linearLimit + 1) * 4.5)
     return Math.min(maxCap, linearLimit + extra)
-}
-
-const ownedToSwarmCount = (totalOwned: number, multiplier: number, maxTotal: number): number => {
-    if (totalOwned <= 0) return 0
-    const scaled = totalOwned * multiplier
-    const linearLimit = Math.floor(maxTotal * 0.45)
-    if (scaled <= linearLimit) return scaled
-    const extra = Math.floor(Math.log2(scaled - linearLimit + 1) * (maxTotal * 0.042))
-    return Math.min(maxTotal, linearLimit + extra)
 }
 
 const backOut = (t: number): number => {
@@ -703,10 +623,6 @@ export const createUpgradeModelsLayer = (mounts: StageMounts): UpgradeModelsLaye
     const loader = new GLTFLoader()
     loader.setMeshoptDecoder(MeshoptDecoder)
 
-    const isCompact = typeof window !== 'undefined'
-        ? window.matchMedia('(max-width: 767px), (pointer: coarse)').matches
-        : false
-
     const templates = new Map<string, InstancedTemplate>()
     const loading = new Set<string>()
     const failed = new Set<string>()
@@ -724,21 +640,10 @@ export const createUpgradeModelsLayer = (mounts: StageMounts): UpgradeModelsLaye
     const scratchPos = new THREE.Vector3()
     const scratchQuat = new THREE.Quaternion()
     const scratchScale = new THREE.Vector3()
-    const scratchEuler = new THREE.Euler()
     const scratchBasisMat = new THREE.Matrix4()
     const scratchRight = new THREE.Vector3()
     const scratchUp = new THREE.Vector3()
     const scratchFwd = new THREE.Vector3()
-
-    interface SwarmTemplate {
-        geometry: THREE.BufferGeometry
-        material: THREE.Material
-    }
-
-    const swarmTemplates = new Map<string, SwarmTemplate>()
-    const swarmLoading = new Set<string>()
-    const swarmFailed = new Set<string>()
-    const stageSwarms = new Map<StageId, ShellSwarmBinding>()
 
     const getSurfaceMount = (stage: StageId): THREE.Group => {
         if (stage === 'earth') return mounts.earthSurface
@@ -752,134 +657,6 @@ export const createUpgradeModelsLayer = (mounts: StageMounts): UpgradeModelsLaye
         if (stage === 'mars') return mounts.marsOrbit
         if (stage === 'sun') return mounts.sunOrbit
         return mounts.blackholeOrbit
-    }
-
-    const loadSwarmTemplate = (file: string, onReady: (tpl: SwarmTemplate) => void): void => {
-        const existing = swarmTemplates.get(file)
-        if (existing) {
-            onReady(existing)
-            return
-        }
-        if (swarmLoading.has(file) || swarmFailed.has(file)) return
-        swarmLoading.add(file)
-
-        const startLoad = async (): Promise<void> => {
-            try {
-                await MeshoptDecoder.ready
-                const gltf = await loader.loadAsync(assetUrl(`/models/upgrades/${file}`))
-                if (disposed) {
-                    disposeObjectResources(gltf.scene)
-                    return
-                }
-
-                let firstMesh: THREE.Mesh | null = null
-                gltf.scene.traverse(child => {
-                    if (!firstMesh && child instanceof THREE.Mesh) {
-                        firstMesh = child
-                    }
-                })
-                if (!firstMesh) {
-                    disposeObjectResources(gltf.scene)
-                    swarmFailed.add(file)
-                    return
-                }
-
-                const mesh = firstMesh as THREE.Mesh
-                gltf.scene.updateMatrixWorld(true)
-                const box = new THREE.Box3().setFromObject(mesh)
-                const size = new THREE.Vector3()
-                const center = new THREE.Vector3()
-                box.getSize(size)
-                box.getCenter(center)
-                const normScale = 1 / Math.max(size.x, size.y, size.z, 1e-4)
-
-                const geom = mesh.geometry.clone()
-                geom.deleteAttribute('skinIndex')
-                geom.deleteAttribute('skinWeight')
-                geom.applyMatrix4(mesh.matrixWorld)
-                geom.translate(-center.x, -center.y, -center.z)
-                geom.scale(normScale, normScale, normScale)
-                geom.computeBoundingSphere()
-
-                const rawMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
-                const mat = rawMat ? rawMat.clone() : new THREE.MeshStandardMaterial({ color: 0xf5d48a })
-                sanitizeMaterial(mat)
-
-                disposeObjectResources(gltf.scene)
-
-                const tpl: SwarmTemplate = { geometry: geom, material: mat }
-                swarmTemplates.set(file, tpl)
-                onReady(tpl)
-            }
-            catch {
-                swarmFailed.add(file)
-            }
-            finally {
-                swarmLoading.delete(file)
-            }
-        }
-
-        void startLoad()
-    }
-
-    const ensureStageShellSwarm = (stage: StageId): void => {
-        if (stageSwarms.has(stage)) return
-        const spec = STAGE_SWARM_SPECS[stage]
-        const maxTotal = isCompact ? Math.floor(spec.maxTotal * 0.5) : spec.maxTotal
-
-        loadSwarmTemplate(spec.file, tpl => {
-            if (disposed || stageSwarms.has(stage)) return
-
-            const mount = getOrbitMount(stage)
-            const shellCount = 3
-            const perShell = Math.ceil(maxTotal / shellCount)
-            const speedFactors = [1.15, 0.82, -0.58]
-            const tiltOffsetsX = [0.22, -0.34, 0.14]
-            const tiltOffsetsZ = [-0.18, 0.28, -0.32]
-            const shells: Array<{ group: THREE.Group; mesh: THREE.InstancedMesh; speed: number }> = []
-
-            for (let s = 0; s < shellCount; s++) {
-                const group = new THREE.Group()
-                group.rotation.set(tiltOffsetsX[s], 0, tiltOffsetsZ[s])
-                const inst = new THREE.InstancedMesh(tpl.geometry, tpl.material, perShell)
-                inst.count = 0
-                inst.frustumCulled = false
-
-                for (let i = 0; i < perShell; i++) {
-                    const globalIdx = i * shellCount + s
-                    const fracR = radicalInverse2(globalIdx + 1)
-                    const orbitR = spec.baseRadius + fracR * spec.radiusSpan
-                    const angle = globalIdx * GOLDEN_ANGLE
-                    const incSeed = ((globalIdx * 0.7548776662) % 1) * 2 - 1
-                    const inc = incSeed * spec.spreadTilt * Math.PI * 0.45
-
-                    const x = Math.cos(angle) * orbitR
-                    const z = Math.sin(angle) * orbitR * Math.cos(inc)
-                    const y = Math.sin(angle) * orbitR * Math.sin(inc)
-
-                    scratchPos.set(x, y, z)
-                    scratchEuler.set(inc, -angle, globalIdx * 0.73)
-                    scratchQuat.setFromEuler(scratchEuler)
-                    scratchScale.setScalar(spec.scale * (0.82 + (globalIdx % 5) * 0.08))
-                    scratchMat.compose(scratchPos, scratchQuat, scratchScale)
-                    inst.setMatrixAt(i, scratchMat)
-                }
-                inst.instanceMatrix.needsUpdate = true
-
-                group.add(inst)
-                group.visible = false
-                mount.add(group)
-                shells.push({ group, mesh: inst, speed: spec.speed * speedFactors[s] })
-            }
-
-            stageSwarms.set(stage, {
-                stage,
-                mount,
-                shells,
-                maxTotal,
-                lastCount: -1
-            })
-        })
     }
 
     const loadTemplate = (spec: UpgradeModelSpec): void => {
@@ -1295,46 +1072,6 @@ export const createUpgradeModelsLayer = (mounts: StageMounts): UpgradeModelsLaye
                 mesh0.instanceMatrix.needsUpdate = true
             }
         }
-
-        for (const [stage, swarm] of stageSwarms.entries()) {
-            if (stage !== viewedStage) {
-                for (const shell of swarm.shells) shell.group.visible = false
-            }
-        }
-
-        const viewedTotal = bridge.structureCounts[viewedStage] ?? 0
-        if (viewedTotal > 0) {
-            const swarm = stageSwarms.get(viewedStage)
-            if (!swarm) {
-                ensureStageShellSwarm(viewedStage)
-            } else {
-                const spec = STAGE_SWARM_SPECS[viewedStage]
-                const desiredTotal = ownedToSwarmCount(viewedTotal, spec.countMultiplier, swarm.maxTotal)
-                const shellCount = swarm.shells.length
-
-                if (desiredTotal !== swarm.lastCount) {
-                    swarm.lastCount = desiredTotal
-                    const basePerShell = Math.floor(desiredTotal / shellCount)
-                    const remainder = desiredTotal % shellCount
-                    for (let s = 0; s < shellCount; s++) {
-                        swarm.shells[s].mesh.count = basePerShell + (s < remainder ? 1 : 0)
-                    }
-                }
-
-                for (let s = 0; s < shellCount; s++) {
-                    const shell = swarm.shells[s]
-                    shell.group.visible = shell.mesh.count > 0
-                    if (shell.group.visible) {
-                        shell.group.rotation.y += dt * shell.speed
-                    }
-                }
-            }
-        } else {
-            const swarm = stageSwarms.get(viewedStage)
-            if (swarm) {
-                for (const shell of swarm.shells) shell.group.visible = false
-            }
-        }
     }
 
     const dispose = (): void => {
@@ -1361,22 +1098,6 @@ export const createUpgradeModelsLayer = (mounts: StageMounts): UpgradeModelsLaye
         }
         templates.clear()
 
-        for (const swarm of stageSwarms.values()) {
-            for (const shell of swarm.shells) {
-                swarm.mount.remove(shell.group)
-                shell.mesh.dispose()
-            }
-        }
-        stageSwarms.clear()
-
-        for (const tpl of swarmTemplates.values()) {
-            tpl.geometry.dispose()
-            disposeMaterial(tpl.material, disposedTextures)
-        }
-        swarmTemplates.clear()
-
-        swarmLoading.clear()
-        swarmFailed.clear()
         loading.clear()
         failed.clear()
     }
