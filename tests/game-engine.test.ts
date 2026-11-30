@@ -40,19 +40,19 @@ test('Kardashev math & formatting across cosmic scales', () => {
     assert.ok(Math.abs(kardashevToPower(1.0) - 1e16) < 1)
 
     const init = createInitialState()
-    assert.equal(init.powerWatts, 1)
+    assert.equal(init.powerWatts, 1e6)
     assert.equal(init.energySurplus, 0)
     assert.equal(init.stability, 100)
-    assert.ok(Math.abs(getDerivedStats(init).kardashev - (-0.6)) < 1e-9)
+    assert.ok(Math.abs(getDerivedStats(init).kardashev - 0.0) < 1e-9)
 
-    // First click literally adds +1 ES and +1 W (1 by 1)
+    // First click adds +1 ES and +3 kW on top of 1 MW
     const firstClick = clickCelestial(init)
     assert.equal(firstClick.gainedSurplus, 1)
-    assert.equal(firstClick.gainedPower, 1)
+    assert.equal(firstClick.gainedPower, 3000)
     assert.equal(firstClick.state.energySurplus, 1)
-    assert.equal(firstClick.state.powerWatts, 2)
+    assert.equal(firstClick.state.powerWatts, 1_003_000)
     assert.equal(formatSurplus(firstClick.state.energySurplus), '1')
-    assert.equal(formatPower(firstClick.state.powerWatts), '2 W')
+    assert.equal(formatPower(firstClick.state.powerWatts), '1.00 MW')
 
     assert.equal(formatPower(500), '500 W')
     assert.equal(formatPower(1.5e4), '15.00 kW')
@@ -499,10 +499,10 @@ test('Historical news dispatches cover all stages, trigger once per condition, a
         assert.ok(NEWS_DISPATCHES.some(d => d.stage === stage), `Expected news dispatches for stage ${stage}`)
     }
 
-    // Crossing K = -0.45 on Earth with positive relations fires neutral + socialist dispatches, not barbaric
+    // Crossing K = 0.045 on Earth with positive relations fires neutral + socialist dispatches, not barbaric
     let state = {
         ...createInitialState(),
-        powerWatts: kardashevToPower(-0.44),
+        powerWatts: kardashevToPower(0.05),
         relations: 10
     }
     state = tickGame(state, 1)

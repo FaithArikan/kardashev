@@ -16,16 +16,16 @@ export const STAGES: Record<StageId, StageDef> = {
         order: 0,
         roman: 'I',
         name: 'Earth',
-        subtitle: '1 W → Type 0.90 · From First Spark to the Great Filter',
-        epigraph: 'From the first watt to planetary power, every energy leap asks who owns the surplus.',
+        subtitle: 'Type 0.00 → Type 0.90 · From First Spark to the Great Filter',
+        epigraph: 'From the first megawatt to planetary power, every energy leap asks who owns the surplus.',
         clickVerb: 'Harness Earth Energy',
-        startK: -0.60,
+        startK: 0.00,
         targetK: 0.90,
         ascensionCost: 39000,
         nextStage: 'moon',
         nextProjectName: 'Lunar Orbital Launch',
         baseClickSurplus: 1,
-        baseClickPower: 1,
+        baseClickPower: 3000,
         cameraDistance: 7.4
     },
     moon: {
@@ -99,7 +99,7 @@ export const STAGES: Record<StageId, StageDef> = {
 }
 
 export const UPGRADES: Array<UpgradeDef> = [
-    // Earth: pre-industrial (1 W -> 10 kW · K -0.60 to -0.20)
+    // Earth: pre-industrial (1 MW -> 31.6 MW · K 0.00 to 0.15)
     {
         id: 'earth-watermills',
         stage: 'earth',
@@ -109,10 +109,10 @@ export const UPGRADES: Array<UpgradeDef> = [
         flavor: 'Rivers and trade winds turned into grain, timber, and early iron.',
         baseCost: 25,
         costGrowth: 1.22,
-        powerPerSec: 3,
+        powerPerSec: 9000,
         surplusPerSec: 0.35,
         clickSurplusBonus: 0.15,
-        clickPowerBonus: 1,
+        clickPowerBonus: 3000,
         solidarityPerSec: 0.005,
         stabilityPerSec: 0,
         relationsDelta: 0,
@@ -127,10 +127,10 @@ export const UPGRADES: Array<UpgradeDef> = [
         flavor: 'Fenced pastures and waged labor concentrate surplus in merchant ledgers.',
         baseCost: 55,
         costGrowth: 1.20,
-        powerPerSec: 47,
+        powerPerSec: 141000,
         surplusPerSec: 1.23,
         clickSurplusBonus: 0.33,
-        clickPowerBonus: 14,
+        clickPowerBonus: 42000,
         solidarityPerSec: 0,
         stabilityPerSec: -0.00033,
         relationsDelta: -5,
@@ -145,17 +145,17 @@ export const UPGRADES: Array<UpgradeDef> = [
         flavor: 'Cooperative guilds pool tools and water rights without a landlord toll.',
         baseCost: 65,
         costGrowth: 1.20,
-        powerPerSec: 37,
+        powerPerSec: 111000,
         surplusPerSec: 1.07,
         clickSurplusBonus: 0.29,
-        clickPowerBonus: 11,
+        clickPowerBonus: 33000,
         solidarityPerSec: 0.022,
         stabilityPerSec: 0.0044,
         relationsDelta: 5,
         visualGroup: 'earth-arrays'
     },
 
-    // Era 2: Industrial Revolution (K -0.20 -> 0.35 · kW to GW scale)
+    // Era 2: Industrial Revolution (K 0.15 -> 0.35 · MW to GW scale)
     {
         id: 'earth-coal-mills',
         stage: 'earth',
@@ -165,7 +165,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         flavor: 'Blackened skies and sixteen-hour shifts multiply output at ecological cost.',
         baseCost: 210,
         costGrowth: 1.20,
-        minK: -0.20,
+        minK: 0.15,
         powerPerSec: 9.36e6,
         surplusPerSec: 4.25,
         clickSurplusBonus: 0.82,
@@ -184,7 +184,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         flavor: 'Eight-hour victories wire public turbines directly into working-class districts.',
         baseCost: 255,
         costGrowth: 1.20,
-        minK: -0.20,
+        minK: 0.15,
         powerPerSec: 7.28e6,
         surplusPerSec: 3.6,
         clickSurplusBonus: 0.74,
@@ -1321,86 +1321,86 @@ export const ENDINGS: Record<EndingId, EndingDef> = {
 }
 
 export const NEWS_DISPATCHES: Array<NewsDispatchDef> = [
-    // Earth — Pre-industrial (K -0.60 to -0.20)
+    // Earth — Pre-industrial (K 0.00 to 0.15)
     {
         id: 'news-earth-hearth',
         stage: 'earth',
-        triggerK: -0.55,
+        triggerK: 0.015,
         tone: 'neutral',
-        text: '1040 · Charcoal hearths and overshot wheels multiply human muscle tenfold along river valleys.'
+        text: '1510 · Charcoal hearths and overshot wheels multiply human muscle tenfold along river valleys.'
     },
     {
         id: 'news-earth-mill-toll',
         stage: 'earth',
-        triggerK: -0.45,
-        maxK: -0.15,
+        triggerK: 0.045,
+        maxK: 0.16,
         maxRelations: -5,
         tone: 'barbarism',
-        text: '1125 · Feudal mill monopolies outlaw hand-querns; every sack of flour now pays a lordly toll.'
+        text: '1530 · Feudal mill monopolies outlaw hand-querns; every sack of flour now pays a lordly toll.'
     },
     {
         id: 'news-earth-guild-charter',
         stage: 'earth',
-        triggerK: -0.45,
-        maxK: -0.15,
+        triggerK: 0.045,
+        maxK: 0.16,
         minRelations: 5,
         tone: 'socialism',
-        text: '1125 · Valley weavers and millwrights draft a shared water-rights charter; river power stays common.'
+        text: '1530 · Valley weavers and millwrights draft a shared water-rights charter; river power stays common.'
     },
     {
         id: 'news-earth-printing',
         stage: 'earth',
-        triggerK: -0.32,
+        triggerK: 0.095,
         tone: 'neutral',
-        text: '1235 · Movable type and hydraulic paper mills spread workshop manuals faster than censors can burn them.'
+        text: '1560 · Movable type and hydraulic paper mills spread workshop manuals faster than censors can burn them.'
     },
     {
         id: 'news-earth-enclosure-riots',
         stage: 'earth',
-        triggerK: -0.22,
+        triggerK: 0.135,
         tone: 'warning',
-        text: '1315 · Hedgerows torn down at midnight as displaced cottagers march against fenced commons.'
+        text: '1590 · Hedgerows torn down at midnight as displaced cottagers march against fenced commons.'
     },
 
-    // Earth — Industrial Revolution (K -0.20 to 0.35)
+    // Earth — Industrial Revolution (K 0.15 to 0.35)
     {
         id: 'news-earth-steam-pump',
         stage: 'earth',
-        triggerK: -0.14,
+        triggerK: 0.17,
         tone: 'neutral',
-        text: '1385 · Atmospheric steam pumps drain flooded coal seams; subterranean sunlight begins to burn.'
+        text: '1610 · Atmospheric steam pumps drain flooded coal seams; subterranean sunlight begins to burn.'
     },
     {
         id: 'news-earth-factory-bell',
         stage: 'earth',
-        triggerK: -0.04,
+        triggerK: 0.20,
         maxK: 0.35,
         maxRelations: -5,
         tone: 'barbarism',
-        text: '1470 · Factory bells replace sunrise; twelve-hour shifts discipline weavers to the rhythm of the flywheel.'
+        text: '1630 · Factory bells replace sunrise; twelve-hour shifts discipline weavers to the rhythm of the flywheel.'
     },
     {
         id: 'news-earth-mutual-aid',
         stage: 'earth',
-        triggerK: -0.04,
+        triggerK: 0.20,
         maxK: 0.35,
         minRelations: 5,
         tone: 'socialism',
-        text: '1470 · Machinist cooperatives pool strike funds and open evening mechanics’ institutes across mill towns.'
+        text: '1630 · Machinist cooperatives pool strike funds and open evening mechanics’ institutes across mill towns.'
     },
     {
         id: 'news-earth-rail-grid',
         stage: 'earth',
-        triggerK: 0.08,
+        triggerK: 0.24,
         tone: 'neutral',
-        text: '1550 · Iron rail corridors stitch coalfields to ports; distance shrinks to a timetable.'
+        text: '1655 · Iron rail corridors stitch coalfields to ports; distance shrinks to a timetable.'
     },
     {
         id: 'news-earth-telegraph',
         stage: 'earth',
-        triggerK: 0.20,
+        triggerK: 0.28,
         tone: 'neutral',
-        text: '1630 · Undersea copper cables carry commodity prices—and strike bulletins—across oceans in seconds.'
+        text: '1680 · Undersea copper cables carry commodity prices—and strike bulletins—across oceans in seconds.'
     },
     {
         id: 'news-earth-smog-winter',

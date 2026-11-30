@@ -14,7 +14,7 @@ import { powerToKardashev } from '@/lib/kardashev'
 import { CRISES, ENDINGS, NEWS_DISPATCHES, STAGE_ORDER, STAGES, UPGRADES } from '@/lib/game/content'
 
 export const GAME_STATE_VERSION = 2
-export const GAME_START_POWER_WATTS = 1
+export const GAME_START_POWER_WATTS = 1e6
 export const STORAGE_KEY = 'umbra:kardashev-game:v1'
 export const ARCHIVE_STORAGE_KEY = 'umbra:kardashev-archive:v1'
 export const STRIKE_DURATION_SEC = 12
@@ -49,15 +49,15 @@ export const getIdeologyLabel = (relations: number): string => {
 }
 
 export const estimateYearFromK = (k: number): number => {
-    if (k < 0) return Math.round(1500 + (k / 0.6) * 500)
-    if (k < 0.40) return Math.round(1500 + (k / 0.40) * 260)
-    if (k < 0.58) return Math.round(1760 + ((k - 0.40) / 0.18) * 140)
-    if (k < 0.732) return Math.round(1900 + ((k - 0.58) / 0.152) * 126)
-    if (k < 1.0) return Math.round(2026 + (k - 0.732) * 260)
-    if (k < 1.5) return Math.round(2096 + (k - 1.0) * 650)
-    if (k < 2.2) return Math.round(2421 + (k - 1.5) * 1400)
+    const safeK = Math.max(0, k)
+    if (safeK < 0.40) return Math.round(1500 + (safeK / 0.40) * 260)
+    if (safeK < 0.58) return Math.round(1760 + ((safeK - 0.40) / 0.18) * 140)
+    if (safeK < 0.732) return Math.round(1900 + ((safeK - 0.58) / 0.152) * 126)
+    if (safeK < 1.0) return Math.round(2026 + (safeK - 0.732) * 260)
+    if (safeK < 1.5) return Math.round(2096 + (safeK - 1.0) * 650)
+    if (safeK < 2.2) return Math.round(2421 + (safeK - 1.5) * 1400)
 
-    return Math.round(3400 + (k - 2.2) * 55000)
+    return Math.round(3400 + (safeK - 2.2) * 55000)
 }
 
 export const createInitialState = (): GameState => ({
@@ -91,8 +91,8 @@ export const createInitialState = (): GameState => ({
     dispatches: [
         {
             id: 'init-k0',
-            year: 1000,
-            text: '1 W · K = −0.600. Spark, muscle, and hand tool. Before fossil capital or planetary commons, every single watt begins by hand.',
+            year: 1500,
+            text: '1.00 MW · K = 0.000. Water, wind, and collective muscle. Before fossil capital or planetary commons, every energy leap begins by hand.',
             tone: 'neutral'
         }
     ],
@@ -110,7 +110,7 @@ export const createInitialState = (): GameState => ({
 })
 
 export const getDerivedStats = (state: GameState): DerivedStats => {
-    const kardashev = powerToKardashev(Math.max(1, state.powerWatts))
+    const kardashev = powerToKardashev(Math.max(GAME_START_POWER_WATTS, state.powerWatts))
     const stageDef = STAGES[state.activeStage]
     const solidarityMultiplier = 1 + Math.min(1.6, state.solidarity * 0.0028)
     const isStrike = state.strikeRemainingSec > 0
@@ -305,7 +305,7 @@ export const canBuyUpgrade = (state: GameState, upgradeId: string): boolean => {
     const ownedCount = state.owned[upgradeId] ?? 0
 
     if (upgrade.maxOwned !== undefined && ownedCount >= upgrade.maxOwned) return false
-    if (upgrade.minK !== undefined && powerToKardashev(Math.max(1, state.powerWatts)) < upgrade.minK) return false
+    if (upgrade.minK !== undefined && powerToKardashev(Math.max(GAME_START_POWER_WATTS, state.powerWatts)) < upgrade.minK) return false
     if (upgrade.requiresUpgradeId && (state.owned[upgrade.requiresUpgradeId] ?? 0) <= 0) return false
     if (upgrade.solidarityCost !== undefined && state.solidarity < upgrade.solidarityCost) return false
 
@@ -855,6 +855,7 @@ export const deserializeState = (raw: string | null): GameState | null => {
         return {
             ...base,
             ...parsed,
+            powerWatts: Math.max(GAME_START_POWER_WATTS, parsed.powerWatts),
             viewedStage: parsed.viewedStage && STAGES[parsed.viewedStage] ? parsed.viewedStage : parsed.activeStage,
             unlockedStages: Array.isArray(parsed.unlockedStages) && parsed.unlockedStages.length > 0
                 ? parsed.unlockedStages.filter(s => Boolean(STAGES[s]))
