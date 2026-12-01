@@ -42,9 +42,10 @@
 body.game_page,
 body.responsive {
   background-color: var(--umbra-void) !important;
-  background-attachment: fixed !important;
+  background-attachment: scroll !important;
   background-position: center top !important;
-  background-size: cover !important;
+  background-repeat: repeat-y !important;
+  background-size: 100% auto !important;
   color: var(--umbra-ink) !important;
   font-family: var(--font-sans) !important;
   -webkit-font-smoothing: antialiased;
@@ -96,6 +97,45 @@ body.responsive {
   font-family: var(--font-serif) !important;
   font-weight: 300 !important;
   letter-spacing: -0.02em;
+  color: var(--umbra-flare) !important;
+}
+
+/* ---------- Top-Right User Tools (Follow Only) ---------- */
+
+.user_tools .action_btn:not(.follow_user_btn):not(.edit_theme_btn):not([href*="/game/edit"]) {
+  display: none !important;
+}
+
+.user_tools > li {
+  margin-bottom: 0 !important;
+}
+
+.user_tools > li:not(:has(.follow_user_btn)):not(:has(.edit_theme_btn)):not(:has([href*="/game/edit"])) {
+  display: none !important;
+}
+
+.user_tools:not(:has(.follow_user_btn)):not(:has(.edit_theme_btn)):not(:has([href*="/game/edit"])) {
+  display: none !important;
+}
+
+.user_tools .follow_user_btn {
+  background: rgba(7, 6, 5, 0.85) !important;
+  color: var(--umbra-flare) !important;
+  border: 1px solid var(--umbra-border-strong) !important;
+  border-radius: 2px !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+  padding: 6px 12px !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6) !important;
+  transition: all 0.3s ease !important;
+}
+
+.user_tools .follow_user_btn:hover {
+  background: rgba(242, 194, 126, 0.14) !important;
+  border-color: var(--umbra-flare) !important;
   color: var(--umbra-flare) !important;
 }
 
@@ -388,11 +428,63 @@ body.responsive {
 
 /* ---------- Responsive ---------- */
 
+@media (max-width: 1300px) {
+  html,
+  body {
+    overflow-x: hidden !important;
+    max-width: 100% !important;
+  }
+
+  .wrapper,
+  #inner_column.inner_column,
+  .columns,
+  .left_col,
+  .right_col {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden;
+  }
+
+  .header.has_image {
+    width: 100% !important;
+    height: auto !important;
+  }
+
+  .header.has_image img {
+    display: block;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  .embed_wrapper,
+  .game_frame,
+  .iframe_placeholder,
+  .game_frame iframe#game_drop {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .game_frame,
+  .iframe_placeholder {
+    height: auto !important;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+
+  .game_frame iframe#game_drop {
+    height: 100% !important;
+  }
+}
+
 @media (max-width: 720px) {
   .wrapper,
-  .inner_column {
-    border-left: none;
-    border-right: none;
+  #inner_column.inner_column {
+    border-left: none !important;
+    border-right: none !important;
   }
 
   .formatted_description h2 {
