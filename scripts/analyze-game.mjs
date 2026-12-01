@@ -90,6 +90,9 @@ function simulate(engine, content, opts) {
     let totalClicks = 0
     let strikesUsed = 0
     let clickAccum = 0
+    let lateStageSec = 0
+    let coordLagSec = 0
+    const stageEntrySol = {}
 
     for (let sec = 0; sec < maxMin * 60; sec++) {
         if (state.ending) break
@@ -127,6 +130,11 @@ function simulate(engine, content, opts) {
 
         const stats = engine.getDerivedStats(state)
 
+        if (state.activeStage === 'sun' || state.activeStage === 'blackhole') {
+            lateStageSec++
+            if (stats.coordinationLagRate > 0) coordLagSec++
+        }
+
         if (eraTimes['0.18'] === null && stats.kardashev >= 0.18) eraTimes['0.18'] = state.elapsedSec
         if (eraTimes['0.45'] === null && stats.kardashev >= 0.45) eraTimes['0.45'] = state.elapsedSec
         if (eraTimes['0.68'] === null && stats.kardashev >= 0.68) eraTimes['0.68'] = state.elapsedSec
@@ -148,6 +156,7 @@ function simulate(engine, content, opts) {
             const gapSec = Math.abs((kReachedSec ?? state.elapsedSec) - (esReachedSec ?? state.elapsedSec))
             stageBottlenecks[prevStage] = `${waitFor}(+${gapSec}s)`
             state = engine.ascendStage(state)
+            stageEntrySol[state.activeStage] = Math.round(state.solidarity)
             prevStage = state.activeStage
             stageStartSec = state.elapsedSec
             kReachedSec = null
@@ -244,7 +253,10 @@ function simulate(engine, content, opts) {
         Bottlenecks: Object.entries(stageBottlenecks).map(([s, b]) => `${s[0].toUpperCase()}:${b}`).join(' '),
         FinalK: Number(finalStats.kardashev.toFixed(3)),
         MinStabAt: minStabilityAt,
-        MaxWait: `${maxDeadZoneSec}s (${maxDeadZoneStage})`
+        MaxWait: `${maxDeadZoneSec}s (${maxDeadZoneStage})`,
+        EntrySol: Object.entries(stageEntrySol).map(([s, v]) => `${s[0].toUpperCase()}:${v}`).join(' '),
+        PeakSol: Math.round(state.peakSolidarity),
+        CoordLag: lateStageSec > 0 ? `${Math.round((coordLagSec / lateStageSec) * 100)}%` : '-'
     }
 }
 
@@ -272,13 +284,15 @@ try {
     console.log('\n=== KARDASHEV GAME BALANCE & DIFFICULTY REPORT ===\n')
     console.table(rows.map(({ FinalK, MinStabAt, MaxWait, Bottlenecks, ...main }) => main))
 
-    console.log('\n=== BOTTLENECKS & STABILITY DETAILS ===\n')
+    console.log('\n=== BOTTLENECKS, STABILITY & SOLIDARITY DETAILS ===\n')
     console.table(rows.map(r => ({
         Scenario: r.Scenario,
         Ending: r.Ending,
         MinStab: `${r['MinStab%']} (${r.MinStabAt})`,
-        MaxWait: r.MaxWait,
-        Bottlenecks: r.Bottlenecks || '-'
+        EntrySol: r.EntrySol || '-',
+        PeakSol: r.PeakSol,
+        CoordLag: r.CoordLag,
+        MaxWait: r.MaxWait
     })))
 }
 finally {

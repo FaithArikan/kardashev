@@ -251,6 +251,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.061,
         stabilityPerSec: 0.0099,
         relationsDelta: 6,
+        solidarityCost: 15,
         visualGroup: 'earth-arrays'
     },
 
@@ -329,6 +330,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.088,
         stabilityPerSec: 0.011,
         relationsDelta: 8,
+        solidarityCost: 25,
         visualGroup: 'earth-satellites'
     },
     {
@@ -348,7 +350,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.15,
         stabilityPerSec: 0.022,
         relationsDelta: 11,
-        solidarityCost: 28,
+        solidarityCost: 55,
         visualGroup: 'earth-rings'
     },
 
@@ -459,6 +461,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.23,
         stabilityPerSec: 0.011,
         relationsDelta: 9,
+        solidarityCost: 55,
         visualGroup: 'moon-rail'
     },
     {
@@ -477,7 +480,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.34,
         stabilityPerSec: 0.025,
         relationsDelta: 12,
-        solidarityCost: 75,
+        solidarityCost: 120,
         visualGroup: 'moon-beam'
     },
 
@@ -588,6 +591,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.58,
         stabilityPerSec: 0.018,
         relationsDelta: 10,
+        solidarityCost: 140,
         visualGroup: 'mars-mirrors'
     },
     {
@@ -606,7 +610,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 0.88,
         stabilityPerSec: 0.036,
         relationsDelta: 13,
-        solidarityCost: 160,
+        solidarityCost: 280,
         clearsFilterAtRelations: 20,
         visualGroup: 'mars-rings'
     },
@@ -718,6 +722,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 1.3,
         stabilityPerSec: 0,
         relationsDelta: 11,
+        solidarityCost: 300,
         visualGroup: 'sun-rings'
     },
     {
@@ -736,7 +741,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 1.9,
         stabilityPerSec: 0,
         relationsDelta: 14,
-        solidarityCost: 340,
+        solidarityCost: 550,
         visualGroup: 'sun-swarm'
     },
 
@@ -847,6 +852,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 2.8,
         stabilityPerSec: 0,
         relationsDelta: 13,
+        solidarityCost: 550,
         visualGroup: 'bh-rings'
     },
     {
@@ -865,7 +871,7 @@ export const UPGRADES: Array<UpgradeDef> = [
         solidarityPerSec: 4.1,
         stabilityPerSec: 0,
         relationsDelta: 16,
-        solidarityCost: 720,
+        solidarityCost: 1050,
         visualGroup: 'bh-rings'
     }
 ]

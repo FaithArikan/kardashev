@@ -18,6 +18,8 @@ import {
     formatPower,
     formatSurplus,
     getDerivedStats,
+    getEffectiveRelationsDelta,
+    getEffectiveSolidarityCost,
     getExpropriateCost,
     getPrivatizeRefund,
     getUpgradeCost,
@@ -126,8 +128,10 @@ test('Upgrade cost scaling, minK gating, Solidarity lock, and Biosphere Stabilit
     // Solidarity-gated upgrade cannot be bought without enough solidarity even after minK
     const richNoSolidarity = { ...state, powerWatts: kardashevToPower(0.75), energySurplus: 100000, solidarity: 0 }
     assert.equal(canBuyUpgrade(richNoSolidarity, demGrid.id), false)
-    const richWithSolidarity = { ...richNoSolidarity, solidarity: 50 }
+    const richWithSolidarity = { ...richNoSolidarity, solidarity: demGrid.solidarityCost! }
     assert.equal(canBuyUpgrade(richWithSolidarity, demGrid.id), true)
+    const afterDemGrid = buyUpgrade(richWithSolidarity, demGrid.id)
+    assert.equal(afterDemGrid.solidarity, 0)
 })
 
 test('Dialectical crises trigger once, resolve cleanly, and stages unlock sequentially', () => {
@@ -478,9 +482,13 @@ test('Sun & Black Hole late-game tension: Imperial Overstretch, Coordination Lag
         solidarity: 120,
         owned: { 'bh-siphon': 2 }
     }
-    assert.ok(getDerivedStats(socBhLow).coordinationLagRate > 0.1)
+    const bhStatsLow = getDerivedStats(socBhLow)
+    assert.ok(bhStatsLow.coordinationLagRate > 0.1)
     assert.equal(getDerivedStats(triggerGeneralStrike(socBhLow)).coordinationLagRate, 0)
-    assert.equal(getDerivedStats({ ...socBhLow, solidarity: 500 }).coordinationLagRate, 0)
+    assert.equal(getDerivedStats({ ...socBhLow, solidarity: bhStatsLow.coordinationTargetSolidarity }).coordinationLagRate, 0)
+    // Dynamic Coordination target grows as more structures are built in the stage
+    const moreBhStructs = getDerivedStats({ ...socBhLow, owned: { 'bh-siphon': 8 } })
+    assert.ok(moreBhStructs.coordinationTargetSolidarity > bhStatsLow.coordinationTargetSolidarity)
 
     // 3. Run Breakdown metrics track rent siphoned, peak solidarity, and lowest stability
     const clicked = clickCelestial(barbSun)
@@ -532,4 +540,42 @@ test('Historical news dispatches cover all stages, trigger once per condition, a
         1
     )
     assert.ok(onMoon.seenDispatches.includes('news-moon-shackleton'))
+})
+
+test('Past-stage Relations exploit is blocked and Capital Veto requires Solidarity or General Strike', () => {
+    const earthCommons = UPGRADES.find(u => u.id === 'earth-commons-guilds')!
+    const marsBarbaricState = {
+        ...createInitialState(),
+        activeStage: 'mars' as const,
+        viewedStage: 'earth' as const,
+        unlockedStages: ['earth', 'moon', 'mars'] as Array<'earth' | 'moon' | 'mars'>,
+        powerWatts: kardashevToPower(1.1),
+        energySurplus: 1_000_000,
+        relations: -80,
+        solidarity: 200
+    }
+
+    // Buying cheap Earth Commons while activeStage is Mars cannot swing galactic Relations
+    assert.equal(getEffectiveRelationsDelta(earthCommons, 'mars'), 0)
+    const afterEarthBuy = buyUpgrade(marsBarbaricState, earthCommons.id)
+    assert.equal(afterEarthBuy.relations, -80)
+
+    // Under entrenched Capital (relations = -60) with 0 Solidarity, Capital Veto blocks Commons
+    const entrenchedCapital = {
+        ...createInitialState(),
+        energySurplus: 1000,
+        relations: -60,
+        solidarity: 0
+    }
+    assert.ok(getEffectiveSolidarityCost(entrenchedCapital, earthCommons) > 0)
+    assert.equal(canBuyUpgrade(entrenchedCapital, earthCommons.id), false)
+
+    // General Strike waives Capital Veto and allows founding Commons
+    const struck = triggerGeneralStrike(entrenchedCapital)
+    assert.equal(getEffectiveSolidarityCost(struck, earthCommons), 0)
+    assert.equal(canBuyUpgrade(struck, earthCommons.id), true)
+
+    // Capital actively suppresses Solidarity when not in Strike
+    const suppressed = getDerivedStats({ ...entrenchedCapital, solidarity: 20 })
+    assert.ok(suppressed.solidarityPerSec < 0)
 })

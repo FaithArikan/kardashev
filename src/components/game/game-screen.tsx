@@ -2,7 +2,7 @@ import type { FC, ReactNode } from 'react'
 import type { Alignment, EndingArchive, EndingId, GameState, StageId } from '@/lib/game/types'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown, Award, X } from 'lucide-react'
+import { Volume2, VolumeX, RotateCcw, ChevronUp, ChevronDown, Award, X, ArrowUpRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EndingIllustration } from '@/components/game/ending-illustration'
 import { isAllowedHost } from '@/lib/game/host-guard'
@@ -33,6 +33,8 @@ import {
     formatPower,
     formatSurplus,
     getDerivedStats,
+    getEffectiveRelationsDelta,
+    getEffectiveSolidarityCost,
     getExpropriateCost,
     getPrivatizeRefund,
     getUpgradeCost,
@@ -518,6 +520,20 @@ export const GameScreen: FC = (): ReactNode => {
 
             <div className='relative z-10 flex h-full w-full flex-col md:flex-row'>
                 <section className='relative flex h-[56svh] w-full flex-col justify-between px-3.5 pb-2 pt-12 md:h-full md:w-[62%] md:px-10 md:pb-7 md:pt-20'>
+                    <a
+                        data-game-ui='true'
+                        href='https://ozymandias.games'
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className={cn(
+                            'mono-note group absolute right-3.5 z-20 inline-flex items-center gap-1.5 border border-flare/40 bg-void/70 px-2.5 py-1 text-[0.58rem] tracking-wider text-foreground/85 backdrop-blur-sm transition-all duration-200 hover:border-flare hover:bg-flare/15 hover:text-flare md:right-6 md:top-7 md:px-3 md:py-1.5 md:text-[0.62rem]',
+                            process.env.NEXT_PUBLIC_ITCH_BUILD === '1' ? 'top-2.5' : 'top-[4.5rem]'
+                        )}
+                    >
+                        <span>See more at Ozymandias Games</span>
+                        <ArrowUpRight className='size-3 shrink-0 text-flare transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5' />
+                    </a>
+
                     <div className='pointer-events-none flex flex-col gap-1.5 md:gap-3'>
                         {/* Celestial Stage Ribbon */}
                         <div
@@ -598,7 +614,7 @@ export const GameScreen: FC = (): ReactNode => {
                                 <div>
                                     <InfoTip
                                         label='Solidarity'
-                                        tip='Collective organization. Multiplies Power, ES/s, and Clicks while Relations ≥ 0, and unlocks advanced Commons.'
+                                        tip='Collective organization. Multiplies Power, ES/s, and Clicks while Relations ≥ 0, is spent to build advanced Commons, and counters Capital Veto & Galactic Lag. Drifts down over time and under Capital dominance; call General Strike to surge.'
                                         className='label-caps block text-[0.55rem] text-muted-foreground'
                                     />
                                     <span className='mono-note text-foreground/90'>
@@ -607,6 +623,17 @@ export const GameScreen: FC = (): ReactNode => {
                                     <span className='mono-note ml-1.5 text-[0.62rem] text-muted-foreground'>
                                         ×{stats.solidarityMultiplier.toFixed(2)}
                                     </span>
+                                    {Math.abs(stats.solidarityPerSec) >= 0.05 && (
+                                        <span
+                                            className={cn(
+                                                'mono-note ml-1.5 text-[0.58rem]',
+                                                stats.solidarityPerSec > 0 ? 'text-flare/80' : 'text-ember/90'
+                                            )}
+                                        >
+                                            {stats.solidarityPerSec > 0 ? '+' : '−'}
+                                            {Math.abs(stats.solidarityPerSec).toFixed(1)}/s
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -690,7 +717,7 @@ export const GameScreen: FC = (): ReactNode => {
                                             {isLateSocialism ? (
                                                 <InfoTip
                                                     label='Galactic Coordination'
-                                                    tip={`Across light-years, coordinating stellar commons requires ${stats.coordinationTargetSolidarity} Solidarity. Below target, Relativistic Lag slows ES/s (halted by General Strike).`}
+                                                    tip={`Across light-years, coordinating stellar commons scales with your structures (currently requires ${stats.coordinationTargetSolidarity} Solidarity). Below target, Relativistic Lag slows ES/s (up to −35%) and Power/s (halted by General Strike).`}
                                                     align='left'
                                                     position='top'
                                                     className='label-caps text-[0.5rem] text-muted-foreground md:text-[0.56rem]'
@@ -810,7 +837,7 @@ export const GameScreen: FC = (): ReactNode => {
                                                 ) : stats.capitalFlightRate > 0 ? (
                                                     <InfoTip
                                                         label={`Capital Flight: −${Math.round(stats.capitalFlightRate * 100)}% ES/s`}
-                                                        tip='During Socialist Transition (+15 to +74 Relations), capital resists and slows passive ES/s. Reach +75 Relations, clear the Filter, or call a General Strike.'
+                                                        tip='During Socialist Transition (+15 to +74 Relations), capital resists and slows passive ES/s (up to −30%). Reach +75 Relations, clear the Filter, or call a General Strike.'
                                                         align='left'
                                                         position='top'
                                                     />
@@ -950,7 +977,7 @@ export const GameScreen: FC = (): ReactNode => {
                                     type='button'
                                     disabled={state.strikeRemainingSec > 0 || state.strikeCooldownSec > 0 || state.overdriveRemainingSec > 0}
                                     onClick={onStrike}
-                                    title='Instant +4 Relations & +6 Solidarity. For 12s: +0.85 Sol/s, +0.14%/s Stability, and halts Capital Rent, Capital Flight & Class Friction.'
+                                    title='Instant +4 Relations & Solidarity surge (scales by stage). For 12s: boosts Sol/s & Stability, waives Capital Veto on Commons, and halts Solidarity drift, Rent, Flight, Friction & Coord. Lag.'
                                     className={cn(
                                         'mono-note w-full border px-2 py-1 text-left text-[0.6rem] leading-snug transition-colors md:px-2.5 md:py-1.5 md:text-[0.62rem]',
                                         state.strikeRemainingSec > 0
@@ -1065,7 +1092,11 @@ export const GameScreen: FC = (): ReactNode => {
                             const count = state.owned[u.id] ?? 0
                             const cost = getUpgradeCost(u, count)
                             const affordable = canBuyUpgrade(state, u.id)
-                            const solidarityLocked = u.solidarityCost !== undefined && state.solidarity < u.solidarityCost
+                            const effectiveSolCost = getEffectiveSolidarityCost(state, u)
+                            const capitalVetoActive = u.alignment === 'socialism' && effectiveSolCost > (u.solidarityCost ?? 0)
+                            const solidarityLocked = effectiveSolCost > 0 && state.solidarity < effectiveSolCost
+                            const effectiveRelDelta = getEffectiveRelationsDelta(u, state.activeStage)
+                            const isPastStage = u.stage !== state.activeStage
                             const isSoc = u.alignment === 'socialism'
                             const isBarb = u.alignment === 'barbarism'
                             const isFlashing = Boolean(purchasedFlash[u.id])
@@ -1150,9 +1181,15 @@ export const GameScreen: FC = (): ReactNode => {
                                                 </span>
                                             )}
                                             {u.relationsDelta !== 0 && (
-                                                <span className={u.relationsDelta > 0 ? 'text-flare' : 'text-ember'}>
-                                                    {u.relationsDelta > 0 ? `+${u.relationsDelta} Socialism` : `+${Math.abs(u.relationsDelta)} Barbarism`}
-                                                </span>
+                                                isPastStage ? (
+                                                    <span className='text-muted-foreground/70'>
+                                                        Past stage · 0 Rel
+                                                    </span>
+                                                ) : (
+                                                    <span className={effectiveRelDelta > 0 ? 'text-flare' : 'text-ember'}>
+                                                        {effectiveRelDelta > 0 ? `+${effectiveRelDelta} Socialism` : `+${Math.abs(effectiveRelDelta)} Barbarism`}
+                                                    </span>
+                                                )
                                             )}
                                             {u.stabilityPerSec !== 0 && !state.filterCleared && (
                                                 <span className={u.stabilityPerSec > 0 ? 'text-flare/90' : 'text-ember'}>
@@ -1165,9 +1202,11 @@ export const GameScreen: FC = (): ReactNode => {
                                                     Clears Filter (R ≥ +{u.clearsFilterAtRelations})
                                                 </span>
                                             )}
-                                            {u.solidarityCost !== undefined && (
+                                            {effectiveSolCost > 0 && (
                                                 <span className={solidarityLocked ? 'text-ember' : 'text-flare'}>
-                                                    Requires {u.solidarityCost} Solidarity (−{Math.round(u.solidarityCost * 0.25)})
+                                                    {capitalVetoActive
+                                                        ? `Capital Veto: Costs ${effectiveSolCost} Sol (Strike waives)`
+                                                        : `Costs ${effectiveSolCost} Solidarity`}
                                                 </span>
                                             )}
                                         </div>

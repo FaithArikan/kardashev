@@ -30,6 +30,25 @@ const clamp = (value: number, min: number, max: number): number =>
 export const getUpgradeById = (id: string): UpgradeDef | undefined =>
     UPGRADES.find(u => u.id === id)
 
+export const getStageGap = (activeStage: StageId, upgradeStage: StageId): number =>
+    Math.max(0, STAGE_ORDER.indexOf(activeStage) - STAGE_ORDER.indexOf(upgradeStage))
+
+export const getEffectiveRelationsDelta = (upgrade: UpgradeDef, activeStage: StageId): number =>
+    upgrade.stage === activeStage ? upgrade.relationsDelta : 0
+
+export const getEffectiveSolidarityCost = (state: GameState, upgrade: UpgradeDef): number => {
+    const base = upgrade.solidarityCost ?? 0
+
+    if (upgrade.alignment !== 'socialism') return base
+
+    const stageIdx = STAGE_ORDER.indexOf(upgrade.stage)
+    const capitalVeto = state.relations < -15 && state.strikeRemainingSec <= 0
+        ? Math.round((16 + stageIdx * 32) * clamp((-state.relations - 15) / 85, 0.35, 1))
+        : 0
+
+    return base + capitalVeto
+}
+
 export const getUpgradeCost = (upgrade: UpgradeDef, ownedCount: number): number =>
     Math.round(upgrade.baseCost * Math.pow(upgrade.costGrowth, ownedCount))
 
@@ -112,7 +131,9 @@ export const createInitialState = (): GameState => ({
 export const getDerivedStats = (state: GameState): DerivedStats => {
     const kardashev = powerToKardashev(Math.max(GAME_START_POWER_WATTS, state.powerWatts))
     const stageDef = STAGES[state.activeStage]
-    const solidarityMultiplier = 1 + Math.min(1.6, state.solidarity * 0.0028)
+    const activeStageIdx = STAGE_ORDER.indexOf(state.activeStage)
+    const solidarityLog = Math.log10(1 + Math.max(0, state.solidarity) / 80)
+    const solidarityMultiplier = 1 + Math.min(1.6, solidarityLog * 0.95)
     const isStrike = state.strikeRemainingSec > 0
     const isOverdrive = state.overdriveRemainingSec > 0
 
@@ -120,7 +141,11 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
     let baseSurplusPerSec = 0
     let clickSurplusBonus = 0
     let clickPowerBonus = 0
-    let solidarityPerSec = isStrike ? 0.85 : isOverdrive ? -0.35 : 0
+    let solidarityPerSec = isStrike
+        ? 0.85 * (1 + activeStageIdx * 0.85)
+        : isOverdrive
+            ? -(0.35 + activeStageIdx * 0.45)
+            : 0
     let stabilityPerSec = isStrike ? 0.14 : isOverdrive ? -0.22 : 0
     let socialismStructures = 0
     let barbarismStructures = 0
@@ -138,6 +163,9 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
 
         if (count <= 0) continue
 
+        const stageGap = getStageGap(state.activeStage, upgrade.stage)
+        const politicalWeight = stageGap === 0 ? 1 : Math.pow(0.2, stageGap)
+
         structureCountsByStage[upgrade.stage] += count
         if (upgrade.alignment === 'socialism') socialismStructures += count
         else if (upgrade.alignment === 'barbarism') barbarismStructures += count
@@ -146,8 +174,8 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
         baseSurplusPerSec += upgrade.surplusPerSec * count
         clickSurplusBonus += upgrade.clickSurplusBonus * count
         clickPowerBonus += upgrade.clickPowerBonus * count
-        solidarityPerSec += upgrade.solidarityPerSec * count
-        stabilityPerSec += upgrade.stabilityPerSec * count
+        solidarityPerSec += upgrade.solidarityPerSec * count * politicalWeight
+        stabilityPerSec += upgrade.stabilityPerSec * count * politicalWeight
     }
 
     const relationFactor = state.relations >= 0
@@ -160,7 +188,7 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
 
     // Capital flight during transition (+15 to +74) until solidarity consolidates or filter clears
     const capitalFlightRate = !state.filterCleared && !isStrike && state.relations >= 15 && state.relations < 75
-        ? clamp((1 - Math.abs(state.relations - 45) / 30) * 0.18 + 0.04, 0.04, 0.22)
+        ? clamp((1 - Math.abs(state.relations - 45) / 30) * 0.24 + 0.06, 0.06, 0.30)
         : 0
 
     // Mixed commons/capital builds incur friction unless paused by a strike
@@ -170,33 +198,44 @@ export const getDerivedStats = (state: GameState): DerivedStats => {
         ? clamp((minSide / Math.max(1, maxSide)) * clamp((minSide - 1) / 8, 0, 1) * 0.18, 0, 0.18)
         : 0
 
+    // Solidarity organizational entropy & active Capital pushback (halted during General Strike)
+    if (!isStrike) {
+        solidarityPerSec -= state.solidarity * 0.008
+        if (state.relations < -10) {
+            solidarityPerSec -= ((-state.relations - 10) / 90) * (0.25 + activeStageIdx * 0.9)
+        }
+        if (classFrictionRate > 0) {
+            solidarityPerSec -= classFrictionRate * (0.35 + activeStageIdx * 1.1)
+        }
+    }
+
     // Late-stage penalties (Sun & Sgr A*)
     const isLateStage = state.activeStage === 'sun' || state.activeStage === 'blackhole'
     const imperialOverstretchRate = isLateStage && !isStrike && !isOverdrive && state.relations < -15
         ? clamp(((-state.relations - 15) / 85) * 0.15, 0, 0.15)
         : 0
     const coordinationTargetSolidarity = state.activeStage === 'blackhole'
-        ? 480
+        ? 1800 + structureCountsByStage.blackhole * 75
         : state.activeStage === 'sun'
-            ? 180
+            ? 850 + structureCountsByStage.sun * 42
             : 0
     const coordinationLagRate = isLateStage && !isStrike && state.relations >= 15 && coordinationTargetSolidarity > 0 && state.solidarity < coordinationTargetSolidarity
-        ? clamp((1 - state.solidarity / coordinationTargetSolidarity) * 0.20, 0, 0.20)
+        ? clamp((1 - state.solidarity / coordinationTargetSolidarity) * 0.35, 0, 0.35)
         : 0
 
     const overdrivePowerFactor = isOverdrive ? 1.45 : 1
     const overdriveSurplusFactor = isOverdrive ? 1.65 : 1
     const overdriveClickFactor = isOverdrive ? 1.35 : 1
 
-    const powerPerSec = basePowerPerSec * state.powerMultiplier * relationFactor * overdrivePowerFactor
+    const powerPerSec = basePowerPerSec * state.powerMultiplier * relationFactor * (1 - coordinationLagRate * 0.5) * overdrivePowerFactor
     const surplusPerSec = baseSurplusPerSec * (
         state.relations >= 0
-            ? (1 + Math.min(0.55, state.solidarity * 0.0012)) * (1 - capitalFlightRate)
+            ? (1 + Math.min(0.55, solidarityLog * 0.33)) * (1 - capitalFlightRate)
             : 1 + Math.min(0.42, (-state.relations / 100) * 0.42)
     ) * (1 - classFrictionRate) * (1 - imperialOverstretchRate) * (1 - coordinationLagRate) * overdriveSurplusFactor
 
     const clickSurplus = (stageDef.baseClickSurplus + clickSurplusBonus)
-        * (state.relations >= 0 ? 1 + Math.min(0.35, state.solidarity * 0.0008) : 1)
+        * (state.relations >= 0 ? 1 + Math.min(0.35, solidarityLog * 0.21) : 1)
         * overdriveClickFactor
     const clickPower = (stageDef.baseClickPower + clickPowerBonus) * state.powerMultiplier * relationFactor * overdrivePowerFactor
 
@@ -307,7 +346,8 @@ export const canBuyUpgrade = (state: GameState, upgradeId: string): boolean => {
     if (upgrade.maxOwned !== undefined && ownedCount >= upgrade.maxOwned) return false
     if (upgrade.minK !== undefined && powerToKardashev(Math.max(GAME_START_POWER_WATTS, state.powerWatts)) < upgrade.minK) return false
     if (upgrade.requiresUpgradeId && (state.owned[upgrade.requiresUpgradeId] ?? 0) <= 0) return false
-    if (upgrade.solidarityCost !== undefined && state.solidarity < upgrade.solidarityCost) return false
+    const solidarityCost = getEffectiveSolidarityCost(state, upgrade)
+    if (solidarityCost > 0 && state.solidarity < solidarityCost) return false
 
     const cost = getUpgradeCost(upgrade, ownedCount)
 
@@ -321,9 +361,11 @@ export const buyUpgrade = (state: GameState, upgradeId: string): GameState => {
 
     const ownedCount = state.owned[upgradeId] ?? 0
     const cost = getUpgradeCost(upgrade, ownedCount)
-    const nextRelations = clamp(state.relations + upgrade.relationsDelta, -100, 100)
-    const nextSolidarity = upgrade.solidarityCost
-        ? Math.max(0, state.solidarity - upgrade.solidarityCost * 0.25)
+    const effectiveRelDelta = getEffectiveRelationsDelta(upgrade, state.activeStage)
+    const nextRelations = clamp(state.relations + effectiveRelDelta, -100, 100)
+    const solidarityCost = getEffectiveSolidarityCost(state, upgrade)
+    const nextSolidarity = solidarityCost > 0
+        ? Math.max(0, state.solidarity - solidarityCost)
         : state.solidarity
 
     const k = powerToKardashev(state.powerWatts)
@@ -389,8 +431,11 @@ export const expropriateUpgrade = (state: GameState, upgradeId: string): GameSta
     if (count <= 1) delete nextOwned[upgradeId]
     else nextOwned[upgradeId] = count - 1
 
-    const relationsShift = Math.max(2, Math.round(Math.abs(upgrade.relationsDelta) * 0.5))
-    const nextSolidarity = state.solidarity + 2
+    const effectiveRelDelta = getEffectiveRelationsDelta(upgrade, state.activeStage)
+    const relationsShift = effectiveRelDelta !== 0
+        ? Math.max(2, Math.round(Math.abs(effectiveRelDelta) * 0.5))
+        : 0
+    const nextSolidarity = state.solidarity + (effectiveRelDelta !== 0 ? 2 : 0)
     const k = powerToKardashev(Math.max(1, state.powerWatts))
 
     return {
@@ -432,7 +477,10 @@ export const privatizeUpgrade = (state: GameState, upgradeId: string): GameState
     if (count <= 1) delete nextOwned[upgradeId]
     else nextOwned[upgradeId] = count - 1
 
-    const relationsShift = Math.max(2, Math.round(Math.abs(upgrade.relationsDelta) * 0.5))
+    const effectiveRelDelta = getEffectiveRelationsDelta(upgrade, state.activeStage)
+    const relationsShift = effectiveRelDelta !== 0
+        ? Math.max(2, Math.round(Math.abs(effectiveRelDelta) * 0.5))
+        : 0
     const k = powerToKardashev(Math.max(1, state.powerWatts))
 
     return {
@@ -457,7 +505,8 @@ export const triggerGeneralStrike = (state: GameState): GameState => {
     if (state.activeCrisisId !== null || (state.ending && !state.endingDismissed)) return state
 
     const k = powerToKardashev(state.powerWatts)
-    const nextSolidarity = state.solidarity + 6
+    const activeStageIdx = STAGE_ORDER.indexOf(state.activeStage)
+    const nextSolidarity = state.solidarity + 6 + activeStageIdx * 10
 
     return {
         ...state,
